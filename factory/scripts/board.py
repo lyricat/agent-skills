@@ -653,12 +653,14 @@ def render_item(it, now):
     if it["problems"]:
         cues += "<span class=bad>Check the file</span>"
     return (
-        f'<li class=item><span class=meta><span>{label}</span>'
+        f'<li class=item data-id="{e(it["label"])}" data-folder={it["folder"]}><span class=meta><span>{label}</span>'
         f'<time title="{when(it["since"])}">{age(it["since"], now)}</time></span>'
         f'<a class=t href="#item-{it["id"]}">{e(it["title"])}</a>{cues}</li>')
 
 
-def render_station(name, cls, items, shown, avg, now, archive=False):
+def render_station(name, cls, items, shown, avg, now, archive=""):
+    """A stage and its entries. `archive` is where the done items not shown are listed;
+    without it they fold open in place."""
     stay = f"avg stay {avg}" if avg else ""
     out = [
         f'<section class="st {cls}"><div class=rail><span class=node></span></div><div class=drop>'
@@ -670,7 +672,7 @@ def render_station(name, cls, items, shown, avg, now, archive=False):
         out.append("<p class=idle>Nothing here</p>")
     rest = items[len(shown):]
     if rest and archive:
-        out.append(f'<p class=more><a href="{ARCHIVE}">All {len(items)} done</a></p>')
+        out.append(f'<p class=more><a href="{html.escape(archive)}" rel="noopener">All {len(items)} done</a></p>')
     elif rest:
         out.append(
             f"<details class=more><summary><span class=show>Show {len(rest)} more</span><span class=hide>Show fewer</span></summary>"
@@ -758,28 +760,26 @@ def render_detail(it, now, owners):
         f'<div class=thread>{"".join(thread)}</div></div></div></div></article>')
 
 
-def render(cfg, name, items, archive=False):
-    """The board. With archive, older done items are left to done.html and their threads left out."""
-    today = dt.datetime.now(TZ)
-    now = today.timestamp()
+def by_folder(items):
     by = {f: [] for f in FOLDERS}
     for it in items:
         by[it["folder"]].append(it)
     for f in FOLDERS:
         by[f].sort(key=lambda it: -it["changed"] if f == "done" else it["since"])
+    return by
+
+
+def render_sum(items, by):
     yours = sum(1 for it in items if it["turn"] == "you")
     agents = sum(1 for it in items if it["turn"] == "agent")
-    sent_back = sum(max(0, rounds(it) - 1) for it in items)
-    e = html.escape
     gates = f"<b>{yours} at your gates</b> · " if yours else "Nothing at your gates · "
-    link = f'<a href="{e(cfg["github_url"])}" rel="noopener">GitHub</a> · ' if cfg.get("github_url") else ""
-    out = [
-        "<!doctype html><html lang=en><head><meta charset=utf-8>",
-        '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
-        f"<title>{e(name)} · factory board</title><style>{CSS}</style></head><body><div class=sheet>",
-        f"<header class=top><h1>{e(name)}</h1><span class=sum>{gates}{agents} with the agent · {len(by['done'])} done</span>",
-        f"<span class=drawn>{link}Drawn {today:%b} {today.day}, {today:%H:%M}</span></header><main class=line>",
-    ]
+    return f"{gates}{agents} with the agent · {len(by['done'])} done"
+
+
+def render_line(items, by, now, archive=""):
+    """The five stages. With `archive`, done items past the first few are left to that address."""
+    out = []
+    sent_back = sum(max(0, rounds(it) - 1) for it in items)
     if sent_back:
         out.append(f"<div class=loop><span>{sent_back} sent back</span></div>")
     for key, title, cls in STATIONS:
@@ -788,12 +788,55 @@ def render(cfg, name, items, archive=False):
         shown = by[key][:DONE_SHOWN] if key == "done" else by[key]
         avg = average_stay(items, key) if key in ("new", "review", "ready") else ""
         out.append(render_station(title, cls, by[key], shown, avg, now, archive))
-    out.append("</main></div>")
+    return "".join(out)
+
+
+def render(cfg, name, items, archive=False):
+    """The board. With archive, older done items are left to done.html and their threads left out."""
+    today = dt.datetime.now(TZ)
+    now = today.timestamp()
+    by = by_folder(items)
+    e = html.escape
+    link = f'<a href="{e(cfg["github_url"])}" rel="noopener">GitHub</a> · ' if cfg.get("github_url") else ""
+    out = [
+        "<!doctype html><html lang=en><head><meta charset=utf-8>",
+        '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
+        f"<title>{e(name)} · factory board</title><style>{CSS}</style></head><body><div class=sheet>",
+        f"<header class=top><h1>{e(name)}</h1><span class=sum>{render_sum(items, by)}</span>",
+        f"<span class=drawn>{link}Drawn {today:%b} {today.day}, {today:%H:%M}</span></header><main class=line>",
+        render_line(items, by, now, ARCHIVE if archive else ""),
+        "</main></div>",
+    ]
     older = by["done"][DONE_SHOWN:] if archive else []
     owners = set(cfg.get("owners", []))
     out += [render_detail(it, now, owners) for it in items if it not in older]
     out.append(f"{SAY}<script>{SCRIPT}</script></body></html>\n")
     return "".join(out)
+
+
+def render_parts(cfg, name, items):
+    """The board in pieces, for a page that draws the frame itself and adds its own controls
+    (the Mister Morph plugin's page, scripts/canvas.py): the summary, the stages, and each
+    thread on its own so the page can leave some out. Done items past the first few are left
+    to the folder on GitHub."""
+    today = dt.datetime.now(TZ)
+    now = today.timestamp()
+    by = by_folder(items)
+    url = cfg.get("github_url", "")
+    archive = f"{url}/tree/{BOARD_BRANCH}/.factory/done" if url else ""
+    older = by["done"][DONE_SHOWN:]
+    owners = set(cfg.get("owners", []))
+    return {
+        "name": name,
+        "github_url": url,
+        "sum": render_sum(items, by),
+        "yours": sum(1 for it in items if it["turn"] == "you"),
+        "drawn": f"{today:%b} {today.day}, {today:%H:%M}",
+        "line": render_line(items, by, now, archive),
+        "details": [
+            {"id": it["id"], "folder": it["folder"], "html": render_detail(it, now, owners)}
+            for it in items if it not in older],
+    }
 
 
 def render_archive(cfg, name, items, board):

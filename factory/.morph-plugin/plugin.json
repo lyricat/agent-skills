@@ -1,0 +1,100 @@
+{
+  "name": "factory",
+  "version": "0.1.0",
+  "description": "The software factory, with its board as a page: every repository's items by stage, their threads, and build, review, ship and clean as buttons.",
+  "skills": [
+    "./morph/board/"
+  ],
+  "env": {
+    "FACTORY_BOARD": "${MORPH_PLUGIN_ROOT}/scripts/canvas.py"
+  },
+  "canvas": {
+    "entry": "canvas/index.html",
+    "title": "Factory",
+    "instructions": "Each action starts one run of this plugin's `factory:factory` skill. Read that skill first and follow it as written: an action only fills the skill's inputs and changes none of its rules.\n\n- `build` {repo}: RUN=build, REPO=repo.\n- `review` {repo}: RUN=review, REPO=repo.\n- `ship` {repo, items}: RUN=ship, REPO=repo. The person ticked these items on the page and confirmed the list: that is the owner's word for exactly these items. Ship them and leave every other item in ready/ where it is. An item that is not in ready/ now is skipped; say so.\n- `clean` {repo?}: RUN=clean, for that repository, or without one for every repository under ROOT. As the skill says, list what can go and delete nothing until the person confirms in this chat.\n\nCONTACT is this chat: your reply is the skill's own messages and its summary, as long as they need to be. ROOT and CODER are the skill's defaults unless this chat has set others.\n\nNever write the page's state file yourself. When the run ends, also when it fails or finds nothing to do, run `python3 \"$FACTORY_BOARD\" refresh`: it reads the boards again and the page follows.",
+    "actions": [
+      {
+        "name": "refresh",
+        "confirm": false,
+        "timeout": 120,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" refresh >/dev/null",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "build",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      },
+      {
+        "name": "review",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      },
+      {
+        "name": "ship",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo",
+            "items"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]+[0-9]+$"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "clean",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

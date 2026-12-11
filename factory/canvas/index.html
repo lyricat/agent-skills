@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Factory</title>
+<!--
+The factory's board as a page of its Mister Morph plugin. It shows what scripts/canvas.py wrote
+to state.json: each repository's board, drawn by scripts/board.py, so it looks as the web board
+does. The page adds what a board on the web cannot have: a choice of repository, and the runs
+(refresh, build, review, ship, clean) as the plugin's actions.
+
+Everything is inline: the Console's policy lets the page load nothing. The first style block is
+board.py's own, copied in by `python3 scripts/canvas.py page`; do not edit it here.
+-->
+<style>
+/* board.py:CSS */
+/* Layout: a drawing with almost nothing on it. One rail, one thin drop line per stage, and text.
+   The accent appears only on what waits for you: the gate's diamond, the count, the ask.
+   */
+:root{--ground:#fbfcfe;--plate:#fff;--ink:#17263d;--ink-2:#46566d;--ink-3:#66758a;--rule:#b4c2d4;--rule-soft:#dfe5ed;
+--grid:rgb(30 75 140 / .028);--gate:#a24c0a;--stop:#a8352a;--ok:#2a6f50;--tint:rgb(23 38 61 / .04);--shade:rgb(23 38 61 / .1);--code:rgb(30 75 140 / .07);
+--hair:1px;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;color-scheme:light}
+*{box-sizing:border-box}
+/* 24 CSS px is whole device pixels at 1, 1.25, 1.5 and 2x, and --hair is one device pixel, so the grid stays even. */
+body{margin:0;color:var(--ink);font:15px/1.5 var(--sans);font-variant-numeric:tabular-nums;background-color:var(--ground);
+background-image:linear-gradient(var(--grid) var(--hair),transparent 0),linear-gradient(90deg,var(--grid) var(--hair),transparent 0);background-size:24px 24px}
+::selection{background:color-mix(in srgb,var(--gate) 22%,transparent)}
+a{color:inherit}
+:focus-visible{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px;border-radius:3px}
+.sheet{max-width:1280px;margin:0 auto;padding-block:30px 40px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding-bottom:14px;border-bottom:var(--hair) solid var(--rule-soft)}
+h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
+.sum{font-size:.88rem;color:var(--ink-3)}
+.sum b{font-weight:600;color:var(--gate)}
+.drawn{margin-left:auto;font-size:.8rem;color:var(--ink-3)}
+.drawn a{text-decoration-color:var(--rule);text-underline-offset:3px}
+
+/* Columns touch, so each stage's rail runs straight into the next node. */
+.line{display:grid;grid-template-columns:minmax(0,.86fr) repeat(3,minmax(0,1fr)) minmax(0,.86fr);align-items:start;margin-top:26px}
+.loop{grid-column:2;grid-row:1;position:relative;margin-left:6px;width:100%;height:20px;border:var(--hair) dashed var(--rule);border-bottom:0;border-radius:7px 7px 0 0}
+.loop span{position:absolute;top:-.72em;left:50%;transform:translateX(-50%);padding:0 7px;background:var(--ground);font-size:.72rem;line-height:1.4;color:var(--ink-3);white-space:nowrap}
+.st{grid-row:2;min-width:0;padding-right:26px}
+.st:last-child{padding-right:0}
+.rail{position:relative;height:13px;margin-right:-26px}
+.st:last-child .rail{margin-right:0}
+.rail::before{content:"";position:absolute;left:6px;right:0;top:6px;border-top:var(--hair) solid var(--rule)}
+.st.parked .rail::before{border-top-style:dashed}
+.st:last-child .rail::before{display:none}
+.node{position:absolute;left:1px;top:1px;width:11px;height:11px;border:var(--hair) solid var(--ink-3);border-radius:50%;background:var(--ground);z-index:1}
+.st.parked .node{border-style:dashed}
+.st.gate .node{left:2px;top:2px;width:9px;height:9px;border:0;border-radius:1px;background:var(--gate);transform:rotate(45deg)}
+.drop{margin-left:6px;padding:10px 0 2px 14px;border-left:var(--hair) solid var(--rule-soft)}
+.head h2{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:600;line-height:1.3}
+.head h2 b{font-size:.84rem;font-weight:400;color:var(--ink-3)}
+.avg{display:block;min-height:1.4em;margin-top:1px;font-size:.76rem;line-height:1.4;color:var(--ink-3)}
+.items{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.item{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px;padding:6px 8px 7px;border-radius:5px;transition:background-color 0s}
+/* The title's link covers the whole entry; the ID button sits above it. */
+.item a.t{text-decoration:none}
+.item a.t::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.item a.t:focus-visible{outline:none}
+.item:has(a.t:focus-visible){outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
+/* Calm hover: the tint comes in after a beat and leaves at once, so a sweep flashes nothing. */
+@media (hover:hover){.item:hover{background:var(--tint);transition:background-color .14s ease-out 60ms}}
+.meta{display:flex;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.t{font-size:.92rem;font-weight:500;line-height:1.36;text-wrap:pretty;overflow-wrap:anywhere}
+.st.side .t{font-weight:400;color:var(--ink-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* An ID copies itself. The check draws in one stroke over the ID's middle, through a soft hole cut
+   in the letters so it reads on its own; the label never changes width. The hole switches at once,
+   both ways (an animated mask repaints the text each frame and it flickers), and stays until the
+   check has faded. */
+.id{position:relative;z-index:1;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:copy;border-radius:2px}
+@media (hover:hover){.id:hover{color:var(--ink);text-decoration:underline dotted;text-decoration-color:var(--rule);text-underline-offset:3px}}
+.id .ok{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;fill:none;stroke:var(--ok);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:0;pointer-events:none;transition:opacity .2s}
+.id.copied .ok{opacity:1;transition:none}
+.id .lbl{display:inline-block}
+.id:is(.copied,.fading) .lbl{-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 6.5px,#000 10px);mask-image:radial-gradient(circle at 50% 50%,transparent 6.5px,#000 10px)}
+/* pathLength=1, so a dash of 1 is the whole stroke: the offset runs 1 → 0 to draw it. */
+.id .ok path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .2s}
+.id.copied .ok path{stroke-dashoffset:0;transition:stroke-dashoffset .26s cubic-bezier(.2,0,0,1)}
+.ask{margin-top:1px;font-size:.8rem;line-height:1.35;color:var(--gate)}
+.bad,.problems{font-size:.8rem;line-height:1.35;color:var(--stop)}
+.problems{margin:6px 0 0}
+.more,.idle{margin:10px 0 0;font-size:.8rem;color:var(--ink-3)}
+.more summary{display:inline-block;list-style:none;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.more summary::-webkit-details-marker{display:none}
+.more .hide,.more[open] .show{display:none}
+.more[open] .hide{display:inline}
+.more .items{margin-top:8px}
+.more a{text-underline-offset:3px;text-decoration-color:var(--rule)}
+.archive{max-width:760px;margin-top:18px}
+.archive summary{display:flex;justify-content:space-between;gap:8px;padding:12px 0;cursor:pointer;list-style:none;font-size:.92rem;font-weight:600;border-bottom:var(--hair) solid var(--rule-soft)}
+.archive summary::-webkit-details-marker{display:none}
+.archive summary b{font-size:.84rem;font-weight:400;color:var(--ink-3)}
+.archive ul{list-style:none;margin:0 0 14px;padding:0}
+.archive li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 0;border-bottom:var(--hair) solid var(--rule-soft)}
+.archive .id,.archive time{font-size:.74rem;color:var(--ink-3)}
+.archive .t{font-size:.92rem;line-height:1.36;font-weight:400;color:var(--ink-2);overflow-wrap:anywhere;text-wrap:pretty}
+.archive .t a{text-decoration:none}
+@media (hover:hover){.archive .t a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}}
+
+
+/* The thread is a second sheet. Only transform and opacity move, so it stays smooth however long
+   the thread is; visibility waits for the slide before it hides. */
+.detail{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .2s}
+.detail:target{visibility:visible;transition:none}
+.shade{position:absolute;inset:0;background:var(--shade);opacity:0;transition:opacity .2s}
+.detail:target .shade{opacity:1}
+.drawer{position:absolute;inset:0 0 0 auto;width:min(660px,100%);background:var(--plate);border-left:var(--hair) solid var(--rule-soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;opacity:0;transform:translateX(24px);transition:transform .24s cubic-bezier(.2,0,0,1),opacity .14s}
+.detail:target .drawer{opacity:1;transform:none}
+.bar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 30px;background:var(--plate);font-size:.82rem;color:var(--ink-3)}
+.close{display:flex;align-items:center;min-height:44px;padding-left:16px;text-decoration:none}
+@media (hover:hover){.close:hover{color:var(--ink)}}
+.dr{min-width:0;padding:8px 30px 44px}
+/* A long thread gets an index beside it, sticky under the bar, named by kind or first words (the
+   time is in the thread, and in each name's tooltip). Each mark says what a section is:
+   your notes solid ink, other people's hollow, the factory's reports pale, a plan a square,
+   a review a diamond in its verdict's colour, a question in the colour of what waits for you. */
+.drawer.has-toc{width:min(860px,100%)}
+.has-toc .cols{display:grid;grid-template-columns:212px minmax(0,1fr)}
+.has-toc .dr{padding-left:22px}
+.toc{position:sticky;top:44px;align-self:start;max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 0 24px 30px}
+.toc ol{list-style:none;margin:0;padding:0;border-left:var(--hair) solid var(--rule-soft)}
+.toc a{position:relative;display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;align-items:center;margin-left:calc(-1 * var(--hair));padding:4px 6px 4px 10px;border-left:var(--hair) solid transparent;font-size:.78rem;line-height:1.35;color:var(--ink-3);text-decoration:none}
+.toc a span{overflow:hidden;white-space:nowrap}
+.toc a.owner span{color:var(--ink-2)}
+/* A name that does not fit fades out over its last letters; one that fits is left alone. */
+.toc a span.cut{mask-image:linear-gradient(to right,#000 calc(100% - 2.4em),transparent)}
+@media (hover:hover){.toc a:hover span{color:var(--ink)}}
+.toc a[aria-current]{border-left-color:var(--ink)}
+.toc a[aria-current] span{color:var(--ink);font-weight:500}
+.toc i{justify-self:center;width:7px;height:7px;border-radius:50%;background:var(--rule)}
+.toc .owner i{background:var(--ink)}
+.toc .other i{background:none;border:var(--hair) solid var(--ink-3)}
+.toc .plan i{border-radius:1px;background:var(--ink-3)}
+.toc .review i{width:6px;height:6px;border-radius:1px;transform:rotate(45deg);background:var(--ink-3)}
+.toc .review.pass i{background:var(--ok)}
+.toc .review.fix i{background:var(--stop)}
+.toc .question i{background:var(--gate)}
+.msg{scroll-margin-top:52px}
+.dr h2{margin:0;font-size:1.32rem;font-weight:600;line-height:1.25;letter-spacing:-.012em;text-wrap:balance}
+.call{margin:6px 0 0;font-size:.9rem;color:var(--gate)}
+.trail{list-style:none;display:flex;flex-wrap:wrap;gap:3px 0;margin:14px 0 0;padding:0;font-size:.78rem;color:var(--ink-3)}
+.trail li{display:flex;align-items:center;gap:4px}
+.trail li:not(:last-child)::after{content:"";width:12px;border-top:var(--hair) solid var(--rule);margin:0 7px 0 3px}
+.trail b{font-weight:400}
+.trail .cur b{font-weight:500;color:var(--ink-2)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:3px}
+.facts a{font-size:.78rem;color:var(--ink-3);text-underline-offset:3px;text-decoration-color:var(--rule);overflow-wrap:anywhere}
+.thread{margin-top:18px;display:flex;flex-direction:column;border-top:var(--hair) solid var(--rule-soft)}
+.msg{padding:16px 0 18px}
+.msg+.msg{border-top:var(--hair) solid var(--rule-soft)}
+.who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-bottom:5px;font-size:.78rem;color:var(--ink-3)}
+.who b{font-size:.86rem;font-weight:600;color:var(--ink)}
+.who em{font-style:normal}
+.who time{margin-left:auto}
+.body{min-width:0;overflow-wrap:anywhere;font-size:.94rem;line-height:1.56;text-wrap:pretty;line-break:strict;color:var(--ink)}
+.body>*{margin:.55em 0 0}.body>:first-child{margin-top:0}
+.body strong{font-weight:600}
+.body h4{font-size:.78rem;font-weight:500;color:var(--ink-3);margin-top:1em}
+.body ul,.body ol{padding-left:1.25em}.body li+li{margin-top:.35em}
+.body ul:has(.sev){list-style:none;padding:0}
+.body li:has(.sev){display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;align-items:baseline}
+.body code{-webkit-box-decoration-break:clone;box-decoration-break:clone;font:.86em var(--mono);background:var(--code);padding:.08em .32em;border-radius:3px}
+.body pre{font:.84rem/1.45 var(--mono);background:var(--code);padding:10px 12px;border-radius:4px;overflow-x:auto}
+.sev{font-size:.76rem;font-weight:500;color:var(--ink-3)}
+.sev.p0,.sev.p1{color:var(--stop)}
+.verdict{font-size:.9rem;font-weight:500}
+.verdict.pass{color:var(--ok)}.verdict.fix{color:var(--stop)}
+.headsha{color:var(--ink-3);font-size:.78rem}
+.headsha code{background:none;padding:0}
+
+/* Below five columns' width the rail turns and runs down the page. Backlog goes last. */
+@media (max-width:980px){
+.line{display:flex;flex-direction:column;align-items:stretch;margin-top:22px}
+.loop,.avg:empty{display:none}
+.st{position:relative;padding:0;max-width:640px}
+.st.parked{order:9;margin-top:6px}
+.rail{position:absolute;top:0;left:0;margin:0;width:13px}
+.rail::before{display:none}
+.drop{padding:0 0 26px 18px;border-left-color:var(--rule)}
+.st.parked .drop,.st.side .drop{border-left-color:transparent}
+.top .drawn{margin-left:0;width:100%}
+.bar{padding:0 18px}.dr{padding:6px 18px 36px}
+}
+/* On a narrow drawer the index is a strip of marks under the bar; names are kept for screen readers. */
+@media (max-width:720px){
+.has-toc .cols{display:block}
+.has-toc .dr{padding-left:18px}
+.toc{top:44px;z-index:1;max-height:none;overflow:auto hidden;padding:0 12px;background:var(--plate);border-bottom:var(--hair) solid var(--rule-soft)}
+.toc ol{display:flex;border:0}
+.toc a{display:flex;justify-content:center;align-items:center;width:24px;height:30px;margin:0;padding:0;border:0;border-bottom:1.5px solid transparent}
+.toc a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.toc a[aria-current]{border-bottom-color:var(--ink)}
+.msg{scroll-margin-top:84px}
+}
+@media (max-width:480px){.sheet{padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;transition-delay:0s!important}}
+/* end board.py:CSS */
+</style>
+<style>
+/* The page's own. A thread opens by class here, not by :target: the page has no address to change. */
+.detail.open{visibility:visible;transition:none}
+.detail.open .shade{opacity:1}
+.detail.open .drawer{opacity:1;transform:none}
+.shade{cursor:default}
+.item a.t:not([href]){cursor:default}
+
+/* The name is the choice of repository when there are several: the select lies over it, unseen. */
+h1.many{position:relative;padding-right:15px;border-radius:3px}
+h1.many::after{content:"";position:absolute;right:2px;top:50%;width:5px;height:5px;border:solid var(--ink-3);border-width:0 1.5px 1.5px 0;transform:translateY(-75%) rotate(45deg);pointer-events:none}
+h1 select{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;opacity:0;cursor:pointer;font:inherit;font-weight:400}
+h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
+
+/* An action is a quiet text button, drawn as the board's links are. */
+.act{-webkit-user-select:none;user-select:none;margin:-6px 0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+@media (hover:hover){.act:not(:disabled):hover{color:var(--ink)}}
+.act:active:not(:disabled){opacity:.6}
+.act:disabled{cursor:default;text-decoration:none}
+.acts{margin:8px 0 0;font-size:.8rem;line-height:1.4;color:var(--ink-3)}
+.acts .act.go{color:var(--gate);text-decoration-color:color-mix(in srgb,var(--gate) 40%,transparent)}
+.notes{margin:10px 0 0;font-size:.8rem;line-height:1.4;color:var(--ink-3)}
+.notes.bad{color:var(--stop)}
+.notes:empty{display:none}
+.line:empty{display:none}
+
+/* A ready item is ticked to be shipped. The box sits above the entry's link, with room to hit. */
+.pick{position:relative;z-index:1;display:inline-flex;vertical-align:-2px;margin-right:7px;cursor:pointer}
+.pick::before{content:"";position:absolute;inset:-9px}
+.pick input{margin:0;width:13px;height:13px;accent-color:var(--gate);cursor:pointer}
+</style>
+</head>
+<body>
+<div class=sheet>
+<header class=top>
+<h1 id=title><span id=name>Factory</span><select id=repo aria-label="Repository" hidden></select></h1>
+<span class=sum id=sum></span>
+<span class=drawn id=drawn></span>
+</header>
+<p class=notes id=note role=status></p>
+<main class=line id=line></main>
+<p class=idle id=idle></p>
+</div>
+<div id=details></div>
+<p id=say class=sr aria-live=polite></p>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // One device pixel for every line, as on the web board.
+  function hair() {
+    const d = devicePixelRatio || 1;
+    document.documentElement.style.setProperty("--hair", Math.max(1, Math.floor(d + 1e-6)) / d + "px");
+    matchMedia("(resolution:" + d + "dppx)").addEventListener("change", hair, { once: true });
+  }
+  hair();
+
+  let state = null;        // what state.json holds
+  let actions = [];        // the action names the Console lets this page ask for
+  let chat = false;        // false when the page is open beside no chat: a run needs one
+  let chosen = "";         // OWNER/REPO shown, kept on this device
+  let drawn = "";          // repo and rev of the board now in the page
+  let waiting = false;     // a newer state came while a thread was open
+  let busy = "";           // the action in flight
+  let busyTimer = 0;
+  let flash = null;        // {text, bad}: what the last action said, for a while
+  let flashTimer = 0;
+  let opened = null;       // the open thread
+  let opener = null;       // the entry that opened it
+  const picked = new Map(); // repo -> the ready items ticked
+
+  const RUN_LABEL = { build: "Build", review: "Review", ship: "Ship", clean: "Clean" };
+  const STAGE = ["backlog", "new", "review", "ready", "done"]; // the stages' order on the board
+
+  const can = (name) => actions.includes(name);
+  const runs = (name) => chat && can(name); // build, review, ship and clean are tasks in a chat
+  const repos = () => (state && Array.isArray(state.repos) ? state.repos : []);
+  const current = () => repos().find((r) => r.repo === chosen) || repos()[0] || null;
+  const picks = (repo) => { if (!picked.has(repo)) picked.set(repo, new Set()); return picked.get(repo); };
+
+  // ---- Drawing ----
+  function render() {
+    if (opened) { waiting = true; return; } // a thread being read is not swapped under the reader
+    waiting = false;
+    const all = repos(), repo = current();
+    const title = $("title"), select = $("repo");
+    $("name").textContent = repo ? repo.name : "Factory";
+    title.classList.toggle("many", all.length > 1);
+    select.hidden = all.length < 2;
+    if (all.length > 1) {
+      // A name shared by two owners is told apart by the owner.
+      const names = all.map((r) => r.name);
+      select.innerHTML = all.map((r) => {
+        const label = names.filter((n) => n === r.name).length > 1 ? r.repo : r.name;
+        return `<option value="${esc(r.repo)}">${esc(label)}${r.yours ? " · " + r.yours + " waiting" : ""}</option>`;
+      }).join("");
+      select.value = repo.repo;
+    }
+    $("sum").innerHTML = repo && !repo.problem ? repo.sum : "";
+    drawTop(repo);
+    drawNote(repo);
+
+    const key = repo ? repo.repo + "@" + repo.rev : "";
+    if (key !== drawn) {
+      drawn = key;
+      $("line").innerHTML = repo && !repo.problem ? repo.line : "";
+      const plain = repo && !repo.problem && Array.isArray(repo.details) ? repo.details : [];
+      $("details").innerHTML = plain.map((d) => d.html).join("");
+      // Packed threads come a moment after the board; until then no entry opens.
+      if (repo && !repo.problem && repo.threads) {
+        unpack(repo.threads).then((threads) => {
+          if (drawn !== key) return;
+          $("details").innerHTML = threads.map((d) => d.html).join("");
+          decorate(current());
+        }, () => { if (drawn === key) say("This web view cannot unpack the threads: read them in the item files.", true); });
+      }
+    }
+    drawIdle(repo);
+    decorate(repo);
+  }
+
+  // What the page says while it has no board to show.
+  function drawIdle(repo) {
+    $("idle").textContent = repo ? "" : state && state.at
+      ? "No factory run folders under " + (state.root || "~/.factory") + ". A build, review or ship run makes them."
+      : busy === "refresh" ? "Reading the boards…" : "No board yet.";
+  }
+
+  // A big factory's threads arrive packed (scripts/canvas.py): JSON, zlib, base64.
+  async function unpack(text) {
+    const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const threads = JSON.parse(await new Response(stream).text());
+    return Array.isArray(threads) ? threads : [];
+  }
+
+  // GitHub · Drawn … · Refresh · Clean up
+  function drawTop(repo) {
+    const parts = [];
+    if (repo && repo.github_url) parts.push(`<a href="${esc(repo.github_url)}" rel="noopener">GitHub</a>`);
+    if (repo && repo.drawn) parts.push("Drawn " + esc(repo.drawn));
+    if (can("refresh")) parts.push(`<button type=button class=act data-act=refresh${busy ? " disabled" : ""}>${busy === "refresh" ? "Refreshing" : "Refresh"}</button>`);
+    if (runs("clean") && repos().length) parts.push(`<button type=button class=act data-act=clean${busy ? " disabled" : ""}>Clean up</button>`);
+    $("drawn").innerHTML = parts.join(" · ");
+  }
+
+  function drawNote(repo) {
+    const note = $("note");
+    let text = "", bad = false;
+    if (flash) { text = flash.text; bad = flash.bad; }
+    else if (repo && repo.problem) { text = repo.problem; bad = true; }
+    else if (repo && repo.note) { text = repo.note; bad = true; }
+    else if (repo && repo.left_out) text = repo.left_out + (repo.left_out === 1 ? " thread is" : " threads are") + " left out to fit the page: read them in the item files.";
+    note.textContent = text;
+    note.classList.toggle("bad", bad);
+  }
+
+  // What the page adds to the drawn board: a tick on each ready item, and each stage's run.
+  function decorate(repo) {
+    for (const old of document.querySelectorAll(".acts,.pick")) old.remove();
+    if (!repo || repo.problem) return;
+    for (const a of document.querySelectorAll(".item a.t")) {
+      const href = a.getAttribute("href") || a.dataset.href || "";
+      a.dataset.href = href;
+      // An entry whose thread was left out opens nothing.
+      if (href.startsWith("#") && document.getElementById(href.slice(1))) a.setAttribute("href", href);
+      else a.removeAttribute("href");
+    }
+    const mine = picks(repo.repo), going = repo.running || [];
+    const ready = [...document.querySelectorAll('.item[data-folder="ready"]')].filter((li) => /^[A-Z]+\d+$/.test(li.dataset.id));
+    const there = new Set(ready.map((li) => li.dataset.id));
+    for (const id of [...mine]) if (!there.has(id)) mine.delete(id);
+    if (runs("ship")) {
+      for (const li of ready) {
+        const label = document.createElement("label");
+        label.className = "pick";
+        label.innerHTML = `<input type=checkbox${mine.has(li.dataset.id) ? " checked" : ""}><span class=sr>Ship ${esc(li.dataset.id)}</span>`;
+        const meta = li.querySelector(".meta > span");
+        meta.insertBefore(label, meta.firstChild);
+      }
+    }
+    const stages = document.querySelectorAll("#line > .st");
+    const add = (stage, html) => {
+      const st = stages[STAGE.indexOf(stage)];
+      if (!st || !html) return;
+      const p = document.createElement("p");
+      p.className = "acts";
+      p.innerHTML = html;
+      st.querySelector(".head").after(p);
+    };
+    const count = (stage) => document.querySelectorAll(`.item[data-folder="${stage}"]`).length;
+    const off = busy ? " disabled" : "";
+    for (const [stage, run] of [["new", "build"], ["review", "review"]]) {
+      if (going.includes(run)) add(stage, RUN_LABEL[run] + " running");
+      else if (runs(run) && count(stage)) add(stage, `<button type=button class=act data-act=${run}${off}>${RUN_LABEL[run]} one now</button>`);
+    }
+    if (going.includes("ship")) add("ready", "Ship running");
+    else if (runs("ship") && ready.length) {
+      add("ready", shipButton(mine.size));
+    }
+  }
+
+  // Ship waits for a tick: it is there from the start, so ticking moves nothing.
+  function shipButton(n) {
+    return n
+      ? `<button type=button class="act go" data-act=ship${busy ? " disabled" : ""}>Ship ${n}</button>`
+      : "<button type=button class=act disabled>Ship</button>";
+  }
+
+  function say(text, bad) {
+    clearTimeout(flashTimer);
+    flash = text ? { text, bad: !!bad } : null;
+    if (text) flashTimer = setTimeout(() => { flash = null; drawNote(current()); }, bad ? 12000 : 6000);
+    drawNote(current());
+  }
+
+  // ---- Actions ----
+  function ask(action, args) {
+    if (busy || !can(action)) return;
+    busy = action;
+    clearTimeout(busyTimer);
+    // An answer that never comes must not leave the page locked.
+    busyTimer = setTimeout(() => { busy = ""; redrawControls(); }, 150000);
+    redrawControls();
+    post({ action, args: args || {} });
+  }
+
+  function redrawControls() {
+    drawTop(current());
+    drawIdle(current());
+    if (!opened) decorate(current());
+  }
+
+  function answered(message) {
+    const action = message.action;
+    if (action !== busy && busy) return;
+    busy = "";
+    clearTimeout(busyTimer);
+    if (message.ok) {
+      if (action === "ship") { const repo = current(); if (repo) picks(repo.repo).clear(); }
+      if (action !== "refresh") say(RUN_LABEL[action] + " started in the chat.");
+    } else if (message.code === "busy") {
+      // Another of the page's actions is still going: nothing to say.
+    } else if (message.code !== "cancelled") {
+      say(message.error || "The action was refused (" + (message.code || "failed") + ").", true);
+    }
+    redrawControls();
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("button.act");
+    if (!button) return;
+    const repo = current(), action = button.dataset.act;
+    if (action === "refresh") ask("refresh", {});
+    else if (action === "clean") ask("clean", {});
+    else if (!repo) return;
+    else if (action === "ship") {
+      // In the board's own order, so the question lists them as the page does.
+      const items = [...document.querySelectorAll('.item[data-folder="ready"]')].map((li) => li.dataset.id).filter((id) => picks(repo.repo).has(id));
+      if (items.length) ask("ship", { repo: repo.repo, items });
+    } else ask(action, { repo: repo.repo });
+  });
+
+  document.addEventListener("change", (event) => {
+    const box = event.target.closest(".pick input");
+    if (box) {
+      const repo = current(), id = box.closest(".item").dataset.id;
+      if (!repo) return;
+      box.checked ? picks(repo.repo).add(id) : picks(repo.repo).delete(id);
+      // Only the run under the stage changes; the boxes stay, so focus does too.
+      const acts = box.closest(".st").querySelector(".acts"), n = picks(repo.repo).size;
+      if (acts) acts.innerHTML = shipButton(n);
+      return;
+    }
+    if (event.target === $("repo")) {
+      chosen = $("repo").value;
+      post({ type: "ui_state", value: { repo: chosen } });
+      say("");
+      render();
+      scrollTo(0, 0);
+    }
+  });
+
+  // ---- Threads ----
+  function open(id, from) {
+    const el = document.getElementById(id);
+    if (!el || !el.classList.contains("detail")) return;
+    opener = from || null;
+    opened = el;
+    el.classList.add("open");
+    const drawer = el.querySelector(".drawer");
+    drawer.scrollTop = 0;
+    if (drawer.classList.contains("has-toc") && !drawer.dataset.wired) { drawer.dataset.wired = "1"; index(drawer); }
+    el.querySelector(".close").focus({ preventScroll: true });
+  }
+
+  function close() {
+    if (!opened) return;
+    opened.classList.remove("open");
+    opened = null;
+    if (waiting) render();
+    else if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    opener = null;
+  }
+
+  document.addEventListener("click", (event) => {
+    const a = event.target.closest("a");
+    if (!a) return;
+    const href = a.getAttribute("href") || "";
+    if (href.startsWith("#")) {
+      // The page has no address of its own: nothing navigates, threads open and close by class.
+      event.preventDefault();
+      if (a.matches(".item a.t")) open(href.slice(1), a);
+      else if (a.matches(".shade,.close")) close();
+    } else if (/^https:\/\//.test(href)) {
+      a.target = "_blank"; // a link leaves the page where it is
+      a.rel = "noopener";
+    } else {
+      event.preventDefault();
+    }
+  });
+  addEventListener("keydown", (event) => { if (event.key === "Escape" && opened) close(); });
+
+  // The section index of a long thread, as on the web board: the current section is the last one
+  // whose top has passed under the bar; a clicked one stays marked until the reader scrolls.
+  function index(d) {
+    const nav = d.querySelector(".toc"), links = [...nav.querySelectorAll("a")], secs = links.map((a) => document.getElementById(a.dataset.sec));
+    if (!secs.length || secs.some((s) => !s)) return;
+    let frame = 0, held = null;
+    const margin = () => parseFloat(getComputedStyle(secs[0]).scrollMarginTop) || 0;
+    const mark = (a) => {
+      for (const x of links) x === a ? x.setAttribute("aria-current", "true") : x.removeAttribute("aria-current");
+      if (nav.scrollHeight > nav.clientHeight + 1) { const t = a.offsetTop, h = a.offsetHeight; if (t < nav.scrollTop || t + h > nav.scrollTop + nav.clientHeight) nav.scrollTop = t - (nav.clientHeight - h) / 2; }
+      if (nav.scrollWidth > nav.clientWidth + 1) { const l = a.offsetLeft, w = a.offsetWidth; if (l < nav.scrollLeft || l + w > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = l - (nav.clientWidth - w) / 2; }
+    };
+    const update = () => {
+      frame = 0; if (held) return;
+      const line = d.getBoundingClientRect().top + margin() + 24; let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= line) cur = i; });
+      if (d.scrollTop + d.clientHeight >= d.scrollHeight - 2) cur = secs.length - 1;
+      mark(links[cur]);
+    };
+    d.addEventListener("scroll", () => { if (!frame) frame = requestAnimationFrame(update); }, { passive: true });
+    for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) d.addEventListener(ev, (e) => { if (!nav.contains(e.target)) held = null; }, { passive: true });
+    nav.addEventListener("click", (e) => {
+      const a = e.target.closest("a"); if (!a) return; e.preventDefault();
+      const s = document.getElementById(a.dataset.sec), dist = s.getBoundingClientRect().top - d.getBoundingClientRect().top - margin();
+      const smooth = Math.abs(dist) < d.clientHeight * 1.5 && !matchMedia("(prefers-reduced-motion:reduce)").matches;
+      held = a; mark(a); d.scrollTo({ top: d.scrollTop + dist, behavior: smooth ? "smooth" : "auto" });
+    });
+    for (const n of nav.querySelectorAll("span")) n.classList.toggle("cut", n.scrollWidth > n.clientWidth + 1);
+    update();
+  }
+
+  // ---- Copying an ID, as on the web board ----
+  const sr = $("say");
+  function copyField(text) {
+    const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0";
+    document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (error) { ok = false; } t.remove();
+    return ok ? Promise.resolve() : Promise.reject();
+  }
+  function copy(text) {
+    try { if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text).catch(() => copyField(text)); } catch (error) { /* refused in this frame */ }
+    return copyField(text);
+  }
+  document.addEventListener("click", (event) => {
+    const b = event.target.closest("button.id"); if (!b) return;
+    copy(b.dataset.copy).then(() => {
+      clearTimeout(b._t); clearTimeout(b._u);
+      b.classList.remove("copied", "fading"); void b.offsetWidth; b.classList.add("copied");
+      b._t = setTimeout(() => { b.classList.replace("copied", "fading"); b._u = setTimeout(() => b.classList.remove("fading"), 200); }, 1400);
+      sr.textContent = ""; sr.textContent = "Copied " + b.dataset.copy;
+    }, () => { sr.textContent = "Could not copy " + b.dataset.copy; });
+  });
+
+  // ---- The Console ----
+  function post(message) {
+    if (window.nsh && typeof window.nsh.postMessage === "function") window.nsh.postMessage(JSON.stringify(message));
+  }
+
+  // The boards are read again when the page opens on an old state, and every few minutes while
+  // it is looked at: a refresh is a git fetch, with no model in it.
+  const STALE = 120, EVERY = 300000;
+  function refreshIfOld() {
+    if (!can("refresh") || busy || document.visibilityState !== "visible") return;
+    const at = state && Number(state.at) || 0;
+    if (Date.now() / 1000 - at > STALE) ask("refresh", {});
+  }
+  setInterval(refreshIfOld, EVERY);
+  document.addEventListener("visibilitychange", refreshIfOld);
+
+  addEventListener("message", (event) => {
+    let message = event.data;
+    if (typeof message === "string") {
+      try { message = JSON.parse(message); } catch (error) { return; }
+    }
+    if (!message || typeof message !== "object") return;
+    if (message.type === "init") {
+      actions = Array.isArray(message.actions) ? message.actions.map(String) : [];
+      chat = message.chat !== false;
+      state = message.state && typeof message.state === "object" ? message.state : null;
+      const kept = message.ui_state && typeof message.ui_state === "object" ? message.ui_state.repo : "";
+      if (typeof kept === "string") chosen = kept;
+      render();
+      refreshIfOld();
+    } else if (message.type === "state") {
+      state = message.state && typeof message.state === "object" ? message.state : null;
+      render();
+    } else if (message.type === "action") {
+      answered(message);
+    }
+  });
+
+  render();
+  post({ type: "ready" });
+})();
+</script>
+</body>
+</html>
