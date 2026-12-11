@@ -35,7 +35,9 @@ when the reference files are reordered.
 
 1. **Say each thing once.** One surface level: panels divided by space and one hairline, not
    boxes in boxes. No label that repeats its context (a job's name on that job's own page), no
-   word beside a mark that already says it ("Running" next to a spinner), no decoration without
+   word beside a mark that already says it ("Running" next to a spinner), no line of text for a
+   state its own control already shows ("Notifications are enabled" over a button that reads
+   Enabled), no decoration without
    a meaning (a shadow says "floats", so nothing set into the page has one). Before adding a
    detail, look for a louder one it should replace; before keeping one, cover it and ask what the
    reader would lose.
@@ -44,13 +46,17 @@ when the reference files are reordered.
    weight.
 3. **Everything on a scale.** Type sizes, weights and control heights come from short token
    scales. Controls that can share a row share a height; a control inset in another is smaller by
-   an even gap; spacing around an icon is measured from its ink, not its box.
+   an even gap; a field at a row's end has one capped width, shared by the rows, and leaves the
+   spare room to the label; spacing around an icon is measured from its ink, not its box.
 4. **Leave the system its room.** On phones, content clears the status bar and the home
    indicator, while the bars' fills run to the edge.
+5. **A side pane is one thing everywhere.** It floats over the page as a drawer, its head is only
+   the close button, and its action row puts the one primary action at the bottom right, as a
+   label alone, with everything else from the left.
 
 | Rule | Detail | Symptom | Fix |
 | --- | --- | --- | --- |
-| `UI-01` `say-once` | Say each thing once | A label repeats its context, a word sits beside a mark that already says it, boxes sit in boxes | Cover each label, mark and decoration and ask what the reader would lose; remove what the context or another mark already says, and decoration without a meaning |
+| `UI-01` `say-once` | Say each thing once | A label repeats its context, a word sits beside a mark that already says it, a status line repeats the state its row's control shows, boxes sit in boxes | Cover each label, mark and decoration and ask what the reader would lose; remove what the context or another mark already says, and decoration without a meaning |
 | `UI-02` `no-side-line` | No side line on selection | A selected nav item or row has a coloured bar down its left edge as well as a fill | Remove the bar (border, inset shadow or pseudo-element); the soft fill and text colour are the selected state |
 | `UI-03` `same-weight` | Same weight in every state | Selecting a tab or nav item makes it bold, so it widens and its neighbours shift | One `font-weight` for normal, hover, pressed, selected, active and current; show the state with colour, a fill or an indicator (sliding highlight, underline, check) |
 | `UI-04` `type-scale` | Type scale | Two sans faces, stray sizes and weights | One sans, one mono, a short size scale (e.g. 11–32), three weights; weights belong to kinds of text, not states |
@@ -62,6 +68,9 @@ when the reference files are reordered.
 | `UI-10` `focus-rings` | Focus rings | Rings clipped by scrolling lists; inconsistent rings | One ring (e.g. 1.5px, accent 55%, offset 2px, follows corners); inside the edge for rows in scrollers |
 | `UI-11` `selection-scrollbars` | Selection, caret, scrollbars | Browser-default blue selection, fat scrollbars | Soft accent `::selection`, accent `caret-color`; thin thumbs shown on hover/focus with a stable gutter so nothing shifts |
 | `UI-12` `safe-areas` | Safe areas | On a phone the header sits under the clock, the tab bar under the home indicator | `viewport-fit=cover`; `--safe-*` vars from `env(safe-area-inset-*)` (overridable by a native shell); bars' fills run to the edge, their content is padded; `100dvh`; drop the bottom inset while the keyboard is open |
+| `UI-13` `control-width` | Control width | In a settings row on a wide window the select or slider at the right stretches across most of the card, far from the title it belongs to; rows' fields end at different widths | A field at a row's end gets one width of its own (a token, e.g. 260px) and does not grow into spare room: the label column takes that; every row's field uses the same token so they share a column, edge on edge; on phones the field takes the row's width under the label |
+| `UI-14` `side-pane-drawer` | Side pane is a drawer | Opening an item's pane narrows the list and re-wraps its rows; the pane's head repeats the item's name on a filled, ruled bar | The pane floats from the right over a scrim on wide windows as on phones; its head is the close button alone (item controls before it), with no title, fill or hairline; the item is named in the body |
+| `UI-15` `pane-action-row` | Pane action row | Each pane lays out its bottom buttons differently; the main action carries an icon or sits among the others | Optional row at the bottom: one primary action at the bottom right, its label alone; every other button, note or error starts at the left; the pane component takes the primary as data and draws it |
 
 ## 2. UX rules
 
@@ -73,6 +82,9 @@ when the reference files are reordered.
    animation, and `prefers-reduced-motion` zeroes durations.
 4. **Controls are not text.** Their labels don't get selected, hover is calm and absent on touch,
    and tooltips show on keyboard focus too.
+5. **The page keeps itself current.** It reads what it shows when it opens and when it comes back
+   into view, and follows changes as they happen; the user never has to ask for fresh data. A
+   refresh button is almost never (99%) the answer.
 
 | Rule | Detail | Symptom | Fix |
 | --- | --- | --- | --- |
@@ -83,6 +95,7 @@ when the reference files are reordered.
 | `UX-05` `tooltips` | Tooltips | Native grey boxes, none on keyboard focus | One document-level tooltip: delay ~420ms, instant when moving between tips, flip below when no room, clamp to window, show on focus, lift `title` while shown (keep it as `aria-label` if it was the only name) |
 | `UX-06` `page-entrance` | Page entrance | View transitions hold frames until the new page is built, so the nav glide waits | Select the new nav item from the pending route; animate the new page in (opacity + 6px rise) after mount; nothing waits for it |
 | `UX-07` `glide-to-new` | Glide to new content | A sent message appears far below | Smooth-scroll to it only when it is near (≤1.5 screens); jump for streaming, loads and long distances so the view never lags the text |
+| `UX-08` `no-refresh-button` | No refresh button | A Refresh / Reload / "Read again" button in a page's bar, there because the page might be stale | Remove it: read on open and on return (focus, visibility, navigating back), follow changes (push, a stream, a poll while shown); show a reading state on what is being read; pull to refresh on phone lists is the platform's gesture, not a button. Keep one only when a read costs something the user decides to spend |
 
 ## 3. Performance
 
@@ -161,7 +174,7 @@ design too, not only when asked to reduce. Then implement in batches and verify 
 
 - `references/ui-rules.md`: reduction (the cover test, the three kinds of repetition, what to
   keep, how to report it), one cue per state, type and text setting, control heights, trailing
-  icon spacing, icon and label balance in a button, focus/selection/scrollbars, safe areas. Read
+  icon spacing, icon and label balance in a button, focus/selection/scrollbars, safe areas, side panes (drawer, close-only head, action row). Read
   §1 before a first draft and whenever the user asks for "quieter" or "cleaner".
 - `references/ux-rules.md`: pressed state, unselectable labels, calm hover, popup show/hide and
   the caret's turn, tooltips, page entrance, gliding to new content.

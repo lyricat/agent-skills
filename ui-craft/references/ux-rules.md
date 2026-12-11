@@ -8,7 +8,7 @@ Rules: every press answers at once, on touch as on mouse (§1); a control's labe
 select (§2); hover is calm, and absent on touch (§3); whatever appears also leaves with motion,
 and a second input reverses it from where it is (§4); tooltips wait a beat and show on focus
 (§5); motion starts on the input, never holds content back, and is zeroed by
-`prefers-reduced-motion` (§4, §6, §7).
+`prefers-reduced-motion` (§4, §6, §7); the page keeps itself current, with no refresh button (§8).
 
 ## Contents
 
@@ -19,6 +19,7 @@ and a second input reverses it from where it is (§4); tooltips wait a beat and 
 5. Tooltips
 6. Page entrance
 7. Gliding to new content
+8. No refresh button
 
 ---
 
@@ -287,3 +288,30 @@ behind streaming text and long jumps take seconds.
 Smooth-scroll to the bottom when the user sends something and the bottom is within ~1.5 screens;
 otherwise jump. Streaming text, initial loads and long distances always jump, so the view never
 lags behind the text.
+
+## 8. No refresh button
+
+`UX-08` `no-refresh-button`
+
+**Why the naive version fails.** A refresh button hands the user a job the page should do: to
+know when what they see is stale, and to ask again. They either never press it and read old
+numbers, or press it every time out of doubt. It is one more control in the bar that says nothing
+about the content, and it suggests the page cannot be trusted to be current. In nearly every case
+(99%) it should not be there.
+
+The page keeps itself current instead:
+
+- **Read on open.** Show what was saved at once, then read it fresh; mark what is being read
+  (a "Reading…" on the panel, a scanning line where nothing is saved yet), not the whole page.
+- **Read on return.** When the page comes back into view (navigating back to it, the window or
+  tab regaining focus or visibility, the app returning to the foreground), read again if what is
+  shown is older than a short while.
+- **Follow changes.** Data that changes while shown follows the change: a push or a stream where
+  there is one, else a poll while the page is visible (stopped when hidden).
+- **Phones:** pull to refresh on a list is the platform's gesture and costs no room; it is not a
+  reason for a button.
+
+Keep a refresh control only when a read costs something the user decides to spend (quota, money,
+a long or heavy job), and then name what it does ("Check for updates"), not "Refresh". A Coding
+agents page that read every coder's quota on open and also had "Read again" in its bar lost the
+button: opening the page is the read.

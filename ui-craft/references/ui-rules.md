@@ -6,7 +6,8 @@ on the screen. Every rule here can be checked in a still screenshot.
 Rules: say each thing once (§1); show a state once, by colour or fill (§2); take sizes, weights
 and heights from short scales (§3–§5); measure spacing from the ink, not the box (§6); balance an icon and a label in one button by
 eye, not by number (§7); keep focus, selection and scrollbars quiet and consistent (§8); leave the
-system's own areas free on phones (§9).
+system's own areas free on phones (§9); give a field at a row's end one capped width (§10); float a
+side pane over the page, with a close-only head and one layout for its action row (§11).
 
 ## Contents
 
@@ -19,6 +20,8 @@ system's own areas free on phones (§9).
 7. Icon and label in one button: balanced by eye, not by number
 8. Focus rings, text selection, caret colour, scrollbars
 9. Safe areas on phones (status bar and home indicator)
+10. Control widths: a field at a row's end keeps one width
+11. Side panes: a drawer, a close-only head, one action row
 
 ---
 
@@ -69,9 +72,17 @@ Two encodings of one state: keep one.
 | An underline on a phrase that already has its own colour | The colour, and a tint on hover |
 | A group heading for an attribute shown in every row | The rows |
 | A coloured line down the left edge of a selected item | The soft fill (and the text colour) |
+| A line "Notifications are enabled." under a row's note, beside a button that reads Enabled | The control: it says the state in its own words (Enable, Enabled, Blocked, Unavailable) |
 
 Which one to keep: the mark, when it is already learned elsewhere in the product; the word, when
 the mark is new or ambiguous. Never neither.
+
+A row with a control is the common case of this. The control shows the state (a switch on or
+off, a select's value, a button's label), so the row needs no status line for it. If the control
+does not show the state yet (a button that always reads "Enable", even when it is on), change
+the control's words; do not add a line. A state the reader can do something about keeps its
+explanation, in the row's one note, in place of the usual hint ("Blocked. Allow it in the system
+settings."), never as a third line.
 
 #### 3. Decoration must carry meaning
 
@@ -420,3 +431,105 @@ mobile browser actually shows, so bottom bars end up under its toolbar.
 
 **Check:** verification.md, Safe areas: screenshot at phone width with the insets forced to real
 values, and once on a real device or simulator.
+
+## 10. Control widths: a field at a row's end keeps one width
+
+`UI-13` `control-width`
+
+**Why the naive version fails.** A settings row is a label at the left and a control at the right.
+Give the control `flex: 1` (or a larger share than the label, to "use the room") and on a phone it
+is right: the field takes the row. On a wide window the same rule makes a two-option select or a
+five-step slider run across most of the card. The control is then far from the title it belongs
+to, a short value sits in a long empty box, and a slider's steps are spread so far apart that a
+small drag does nothing. Capping the label instead (`max-width` on the copy) gets the same result
+from the other side. And when each row sizes its control by its own content (`min-width` only),
+the fields end at different widths and the right edge of the card is ragged.
+
+**Recipe.** The field has a width of its own, from one token; the label takes the spare room.
+
+```css
+:root { --setting-control: 260px; }            /* one width for every row's field */
+.setting-row { display: flex; align-items: center; gap: 16px; }
+.setting-row > .copy { flex: 1; min-width: 0; }                 /* the label takes the room */
+.setting-row > .field { flex: none; width: var(--setting-control); }
+@media (max-width: 640px) {                    /* phones: the field under the label, full width */
+  .setting-row { flex-direction: column; align-items: stretch; }
+  .setting-row > .field { width: auto; }
+}
+```
+
+- **Fields, not every control.** Selects, text fields, sliders and faders take the token. A
+  switch, a checkbox and an icon button keep their own size; a text button keeps its label's
+  width with a minimum (e.g. 180px), since a button stretched to a field's width reads as a
+  banner.
+- **One column.** Every row in the card uses the same token, so the fields share their left and
+  right edges. A row that needs more (a path, a URL) is a row of its own kind: the field under
+  the label at the card's width, not a wider field in the same column.
+- **Pick the width for the longest ordinary value**, not for the card: 240–320px holds a
+  language name, a model id cut with a fade, a five-step slider with its readout.
+- **A sample or preview** that belongs to the row goes under it at the card's width, not into
+  the field's column.
+
+**Check:** verification.md, Pixels: at a wide window (≥1280px) every row's field has the same
+`getBoundingClientRect().width` and none is wider than the token; widen the window further and
+the fields do not grow; at 390px each field is as wide as its row.
+
+---
+
+## 11. Side panes: a drawer, a close-only head, one action row
+
+`UI-14` `side-pane-drawer` · `UI-15` `pane-action-row`
+
+A side pane is the panel that opens from the right to inspect or edit one item of a list (a
+plugin, a server, a profile, a log event). Three decisions are made once, for every pane.
+
+**It floats (`UI-14`).** The pane is a drawer over a scrim, on wide windows as on phones. As a
+column beside the list it takes the list's width when it opens, so rows re-wrap and move under
+the pointer, and each page needs its own rule for when the column fits. A drawer moves nothing
+and needs no breakpoint. Escape and a press on the scrim close it. A dialog opened from the pane
+is the pane's child, so it stacks above the drawer.
+
+- The page behind the scrim cannot be pressed. Anything the pane's task needs (a save bar, a
+  select) belongs in the pane, or the pane is closed first.
+- Not for a working surface that is read beside the page (a chat's workbench, an editor beside
+  its preview): that one is a column, because the two are used together.
+
+**Its head is the close button (`UI-14`).** No title: the pane was opened from the item's row,
+and the item is named again at the top of the body where it needs to be (`UI-01`). No fill and
+no hairline: the head is the pane's own surface. Controls for the item itself (a "more" menu) sit
+before the close button; the close button is last. Keep the item's name as the pane's accessible
+label.
+
+- What lived in the old title's meta line (a version, a status) moves into the body, or goes if
+  the row already says it.
+- Actions on the item that are not the pane's main action (Update, Remove) go in the head's
+  menu, not in buttons at the end of the body.
+
+**Its action row has one layout (`UI-15`).** The row at the bottom is optional. When present:
+
+```
+| [Other] [Other]  note or error ............ [Primary] |
+```
+
+- The primary action is at the bottom right, always, and is a button of its label alone: no
+  icon. There is at most one.
+- Everything else starts at the left: secondary buttons, a destructive button, the unsaved note,
+  an error.
+- A pane with no primary action (only Test and Delete) still starts its buttons at the left; the
+  right end stays empty, so a secondary action never sits where the primary one is expected.
+
+Build it so the rule cannot be broken: the pane component takes the primary action as data (a
+label, a handler, loading, disabled) and draws the button itself; the rest is a slot it lays out
+from the left.
+
+```tsx
+<SettingsPane
+  primary={{ label: "Save", onPress: save, disabled: !dirty }}
+  foot={<Text>{error || (dirty ? "Unsaved changes" : "")}</Text>}
+/>
+```
+
+**Check:** verification.md, Pixels: at 1280px open each pane; the list behind has the same
+width as before, the head holds only icon buttons with close last and has the body's background,
+and in the action row the primary button's right edge is at the row's padding with no icon in it
+and every other item's left edge starts at the left padding.
