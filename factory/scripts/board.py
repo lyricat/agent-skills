@@ -12,7 +12,7 @@ is the owner's and waits for nobody), an entry per item (whose turn it is, how
 long it has waited) and, behind each entry, the item's thread and the times it
 moved between folders, read from git. With -o, older done items move to a
 done.html beside the page, so the board stays small however long the factory
-runs; their threads are the item files on GitHub. It needs only Python 3.11 and
+runs; their threads are the item files on GitHub. It needs only Python 3.9 and
 git, and loads nothing from the network. Item files are other people's text:
 everything is escaped.
 
@@ -24,13 +24,21 @@ control characters; the threads are the item files themselves.
 import argparse
 import datetime as dt
 import html
+import json
 import os
 import re
 import subprocess
 import sys
-import tomllib
 import unicodedata
 from zoneinfo import ZoneInfo
+
+try:
+    import tomllib
+except ImportError:  # before Python 3.11
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
 
 FOLDERS = ["backlog", "new", "review", "ready", "done"]  # stop/ is parked: not shown
 # <PREFIX><N>-<slug>.md, or <NNNN>-<slug>.md from before prefixes. Owners add
@@ -314,10 +322,68 @@ def rounds(item):
     return int(item["round"]) if item["round"].isdigit() else 0
 
 
+TOML_TOKEN = re.compile(r"""\s*(?:#[^\n]*|("(?:[^"\\\n]|\\.)*")|'([^'\n]*)'|([A-Za-z0-9_+-]+)|([=\[\],]))""")
+
+
+def plain_toml(text):
+    """factory.toml without tomllib (Python before 3.11): top-level keys whose values are
+    strings, whole numbers, true or false, or lists of these. Anything else stops the run
+    rather than being read wrongly."""
+
+    def stop():
+        sys.exit("board.py: factory.toml uses TOML this Python cannot read; use Python 3.11 or install tomli")
+
+    tokens = []
+    pos, end = 0, len(text.rstrip())
+    while pos < end:
+        m = TOML_TOKEN.match(text, pos)
+        if not m:
+            stop()
+        pos = m.end()
+        if m.lastindex:
+            tokens.append((m.lastindex, m.group(m.lastindex)))
+    tokens.reverse()  # pop() takes the next one
+
+    def value():
+        kind, tok = tokens.pop() if tokens else (0, "")
+        if kind == 1:
+            try:
+                return json.loads(tok)  # the escapes the two share
+            except ValueError:
+                stop()
+        if kind == 2:
+            return tok
+        if tok in ("true", "false"):
+            return tok == "true"
+        if kind == 3 and re.fullmatch(r"[+-]?\d+(_\d+)*", tok):
+            return int(tok.replace("_", ""))
+        if tok != "[":
+            stop()
+        out = []
+        while tokens and tokens[-1][1] != "]":
+            out.append(value())
+            if tokens and tokens[-1][1] == ",":
+                tokens.pop()
+            elif not tokens or tokens[-1][1] != "]":
+                stop()
+        if not tokens:
+            stop()
+        tokens.pop()
+        return out
+
+    cfg = {}
+    while tokens:
+        kind, key = tokens.pop()
+        if kind not in (1, 2, 3) or not tokens or tokens.pop() != (4, "="):
+            stop()
+        cfg[json.loads(key) if kind == 1 else key] = value()
+    return cfg
+
+
 def load(repo):
     cfg_path = os.path.join(repo, ".factory", "factory.toml")
     with open(cfg_path, "rb") as f:
-        cfg = tomllib.load(f)
+        cfg = tomllib.load(f) if tomllib else plain_toml(f.read().decode("utf-8"))
     global TZ
     if cfg.get("timezone"):
         TZ = ZoneInfo(cfg["timezone"])
