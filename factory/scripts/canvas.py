@@ -216,7 +216,7 @@ def refresh():
     if not entries:
         print(f"No factory run folders under {state['root']}.")
     for e in entries:
-        text = e.get("problem") or re.sub(r"<[^>]+>", "", e["sum"])
+        text = e.get("problem") or e.get("sum_tip") or re.sub(r"<[^>]+>", "", e["sum"])
         print(f"{e['repo']}: {text}")
 
 

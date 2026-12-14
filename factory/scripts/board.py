@@ -430,26 +430,44 @@ CSS = """
    The accent appears only on what waits for you: the gate's diamond, the count, the ask.
    */
 :root{--ground:#fbfcfe;--plate:#fff;--ink:#17263d;--ink-2:#46566d;--ink-3:#66758a;--rule:#b4c2d4;--rule-soft:#dfe5ed;
---grid:rgb(30 75 140 / .028);--gate:#a24c0a;--stop:#a8352a;--ok:#2a6f50;--tint:rgb(23 38 61 / .04);--shade:rgb(23 38 61 / .1);--code:rgb(30 75 140 / .07);
---hair:1px;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;color-scheme:light}
+--grid:rgb(30 75 140 / .028);--gate:#a24c0a;--work:#245799;--stop:#a8352a;--ok:#2a6f50;
+--done-ink:color-mix(in srgb,var(--ok) 72%,var(--ink-3));--zero:color-mix(in srgb,var(--ink-3) 56%,var(--ground));
+--tint:rgb(23 38 61 / .045);--press:rgb(23 38 61 / .085);--shade:rgb(23 38 61 / .12);--code:rgb(30 75 140 / .07);
+--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);
+--ctl-sm:26px;--ctl-md:28px;--hair:1px;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;color-scheme:light}
+@media (pointer:coarse){:root{--ctl-sm:30px;--ctl-md:30px}}
 *{box-sizing:border-box}
 /* 24 CSS px is whole device pixels at 1, 1.25, 1.5 and 2x, and --hair is one device pixel, so the grid stays even. */
 body{margin:0;color:var(--ink);font:15px/1.5 var(--sans);font-variant-numeric:tabular-nums;background-color:var(--ground);
 background-image:linear-gradient(var(--grid) var(--hair),transparent 0),linear-gradient(90deg,var(--grid) var(--hair),transparent 0);background-size:24px 24px}
 ::selection{background:color-mix(in srgb,var(--gate) 22%,transparent)}
 a{color:inherit}
-:focus-visible{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px;border-radius:3px}
-.sheet{max-width:1280px;margin:0 auto;padding-block:30px 40px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+:where(button,.ibtn,.chip,summary,label:has(>input),.close){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px;border-radius:4px}
+.sheet{max-width:1280px;margin:0 auto;padding-top:calc(var(--safe-top) + 24px);padding-bottom:calc(var(--safe-bottom) + 40px);padding-left:max(28px,var(--safe-left));padding-right:max(28px,var(--safe-right))}
 
-.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding-bottom:14px;border-bottom:var(--hair) solid var(--rule-soft)}
-h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
-.sum{font-size:.88rem;color:var(--ink-3)}
-.sum b{font-weight:600;color:var(--gate)}
-.drawn{margin-left:auto;font-size:.8rem;color:var(--ink-3)}
-.drawn a{text-decoration-color:var(--rule);text-underline-offset:3px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:var(--ctl-md);padding-bottom:12px;border-bottom:var(--hair) solid var(--rule-soft)}
+h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.005em}
+/* Three numbers (gates / agent / done), one weight across states so digits never shift width. */
+.sum{display:inline-flex;align-items:baseline;gap:4px;padding:2px 5px;margin:-2px -2px;border-radius:4px;font-size:.86rem;font-weight:500;line-height:1.3;color:var(--ink-3);cursor:default}
+.sum .gates{color:var(--gate)}
+.sum .work{color:var(--work)}
+.sum .done{color:var(--done-ink)}
+.sum .zero{color:var(--zero)}
+.sum .sep{font-style:normal;font-weight:400;color:var(--rule);user-select:none}
+.drawn{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-size:.78rem;color:var(--ink-3)}
+.drawn .stamp{margin-right:4px;cursor:default;white-space:nowrap}
+.drawn a.back{text-decoration-color:var(--rule);text-underline-offset:3px}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-md);height:var(--ctl-md);padding:0;border:0;border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;text-decoration:none;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s,color .12s}
+.ibtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+@media (hover:hover){.ibtn:not(:disabled):hover{background:var(--tint);color:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms,color .12s}}
+.ibtn:where(:active,.is-pressed):not(:disabled){transform:scale(.95);background:var(--press);color:var(--ink);transition-duration:40ms}
+.ibtn:disabled{opacity:.45;cursor:default}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .75s linear infinite;transform-origin:50% 50%}
 
 /* Columns touch, so each stage's rail runs straight into the next node. */
-.line{display:grid;grid-template-columns:minmax(0,.86fr) repeat(3,minmax(0,1fr)) minmax(0,.86fr);align-items:start;margin-top:26px}
+.line{display:grid;grid-template-columns:minmax(0,.86fr) repeat(3,minmax(0,1fr)) minmax(0,.86fr);align-items:start;margin-top:24px}
 .loop{grid-column:2;grid-row:1;position:relative;margin-left:6px;width:100%;height:20px;border:var(--hair) dashed var(--rule);border-bottom:0;border-radius:7px 7px 0 0}
 .loop span{position:absolute;top:-.72em;left:50%;transform:translateX(-50%);padding:0 7px;background:var(--ground);font-size:.72rem;line-height:1.4;color:var(--ink-3);white-space:nowrap}
 .st{grid-row:2;min-width:0;padding-right:26px}
@@ -465,9 +483,10 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .drop{margin-left:6px;padding:10px 0 2px 14px;border-left:var(--hair) solid var(--rule-soft)}
 .head h2{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:600;line-height:1.3}
 .head h2 b{font-size:.84rem;font-weight:400;color:var(--ink-3)}
-.avg{display:block;min-height:1.4em;margin-top:1px;font-size:.76rem;line-height:1.4;color:var(--ink-3)}
-.items{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-.item{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px;padding:6px 8px 7px;border-radius:5px;transition:background-color 0s}
+.avg{display:block;margin-top:1px;font-size:.76rem;line-height:1.4;color:var(--ink-3)}
+.avg:empty{display:none}
+.items{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.item{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px;padding:6px 8px 7px;border-radius:6px;transition:background-color 0s}
 /* The title's link covers the whole entry; the ID button sits above it. */
 .item a.t{text-decoration:none}
 .item a.t::after{content:"";position:absolute;inset:0;border-radius:inherit}
@@ -475,7 +494,9 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .item:has(a.t:focus-visible){outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
 /* Calm hover: the tint comes in after a beat and leaves at once, so a sweep flashes nothing. */
 @media (hover:hover){.item:hover{background:var(--tint);transition:background-color .14s ease-out 60ms}}
-.meta{display:flex;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta>span{display:inline-flex;align-items:center;min-width:0}
+.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em}
 .t{font-size:.92rem;font-weight:500;line-height:1.36;text-wrap:pretty;overflow-wrap:anywhere}
 .st.side .t{font-weight:400;color:var(--ink-2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -492,10 +513,13 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 /* pathLength=1, so a dash of 1 is the whole stroke: the offset runs 1 → 0 to draw it. */
 .id .ok path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .2s}
 .id.copied .ok path{stroke-dashoffset:0;transition:stroke-dashoffset .26s cubic-bezier(.2,0,0,1)}
-.ask{margin-top:1px;font-size:.8rem;line-height:1.35;color:var(--gate)}
+.ask{margin-top:1px;font-size:.78rem;line-height:1.35;color:var(--gate)}
+/* Ready is already the owner's gate: repeating "Check, then ship" on every card says it five times. */
+.item[data-folder="ready"] .ask{display:none}
 .bad,.problems{font-size:.8rem;line-height:1.35;color:var(--stop)}
 .problems{margin:6px 0 0}
 .more,.idle{margin:10px 0 0;font-size:.8rem;color:var(--ink-3)}
+.idle:empty{display:none}
 .more summary{display:inline-block;list-style:none;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
 .more summary::-webkit-details-marker{display:none}
 .more .hide,.more[open] .show{display:none}
@@ -515,17 +539,17 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 
 
 /* The thread is a second sheet. Only transform and opacity move, so it stays smooth however long
-   the thread is; visibility waits for the slide before it hides. */
-.detail{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .2s}
+   the thread is; the exit is brisker than the entrance, and visibility waits for it. */
+.detail{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .15s}
 .detail:target{visibility:visible;transition:none}
-.shade{position:absolute;inset:0;background:var(--shade);opacity:0;transition:opacity .2s}
-.detail:target .shade{opacity:1}
-.drawer{position:absolute;inset:0 0 0 auto;width:min(660px,100%);background:var(--plate);border-left:var(--hair) solid var(--rule-soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;opacity:0;transform:translateX(24px);transition:transform .24s cubic-bezier(.2,0,0,1),opacity .14s}
-.detail:target .drawer{opacity:1;transform:none}
-.bar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 30px;background:var(--plate);font-size:.82rem;color:var(--ink-3)}
-.close{display:flex;align-items:center;min-height:44px;padding-left:16px;text-decoration:none}
-@media (hover:hover){.close:hover{color:var(--ink)}}
-.dr{min-width:0;padding:8px 30px 44px}
+.shade{position:absolute;inset:0;background:var(--shade);opacity:0;transition:opacity .15s cubic-bezier(.4,0,1,1)}
+.detail:target .shade{opacity:1;transition:opacity .2s cubic-bezier(.2,0,0,1)}
+.drawer{position:absolute;inset:0 0 0 auto;width:min(660px,100%);background:var(--plate);border-left:var(--hair) solid var(--rule-soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;opacity:0;transform:translateX(20px);transition:transform .15s cubic-bezier(.4,0,1,1),opacity .12s cubic-bezier(.4,0,1,1)}
+.drawer:focus{outline:none}
+.detail:target .drawer{opacity:1;transform:none;transition:transform .22s cubic-bezier(.2,0,0,1),opacity .16s cubic-bezier(.2,0,0,1)}
+.bar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;min-height:calc(44px + var(--safe-top));padding:var(--safe-top) max(21px,calc(var(--safe-right) + 12px)) 0 30px;background:color-mix(in srgb,var(--plate) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:var(--hair) solid transparent;font-size:.8rem;color:var(--ink-3)}
+.drawer.scrolled .bar{border-bottom-color:var(--rule-soft)}
+.dr{min-width:0;padding:8px max(30px,calc(var(--safe-right) + 18px)) calc(44px + var(--safe-bottom)) 30px}
 /* A long thread gets an index beside it, sticky under the bar, named by kind or first words (the
    time is in the thread, and in each name's tooltip). Each mark says what a section is:
    your notes solid ink, other people's hollow, the factory's reports pale, a plan a square,
@@ -533,7 +557,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .drawer.has-toc{width:min(860px,100%)}
 .has-toc .cols{display:grid;grid-template-columns:212px minmax(0,1fr)}
 .has-toc .dr{padding-left:22px}
-.toc{position:sticky;top:44px;align-self:start;max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 0 24px 30px}
+.toc{position:sticky;top:calc(44px + var(--safe-top));align-self:start;max-height:calc(100dvh - 44px - var(--safe-top));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 0 calc(24px + var(--safe-bottom)) 30px}
 .toc ol{list-style:none;margin:0;padding:0;border-left:var(--hair) solid var(--rule-soft)}
 .toc a{position:relative;display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;align-items:center;margin-left:calc(-1 * var(--hair));padding:4px 6px 4px 10px;border-left:var(--hair) solid transparent;font-size:.78rem;line-height:1.35;color:var(--ink-3);text-decoration:none}
 .toc a span{overflow:hidden;white-space:nowrap}
@@ -542,7 +566,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .toc a span.cut{mask-image:linear-gradient(to right,#000 calc(100% - 2.4em),transparent)}
 @media (hover:hover){.toc a:hover span{color:var(--ink)}}
 .toc a[aria-current]{border-left-color:var(--ink)}
-.toc a[aria-current] span{color:var(--ink);font-weight:500}
+.toc a[aria-current] span{color:var(--ink)}
 .toc i{justify-self:center;width:7px;height:7px;border-radius:50%;background:var(--rule)}
 .toc .owner i{background:var(--ink)}
 .toc .other i{background:none;border:var(--hair) solid var(--ink-3)}
@@ -551,14 +575,14 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .toc .review.pass i{background:var(--ok)}
 .toc .review.fix i{background:var(--stop)}
 .toc .question i{background:var(--gate)}
-.msg{scroll-margin-top:52px}
+.msg{scroll-margin-top:calc(52px + var(--safe-top))}
 .dr h2{margin:0;font-size:1.32rem;font-weight:600;line-height:1.25;letter-spacing:-.012em;text-wrap:balance}
 .call{margin:6px 0 0;font-size:.9rem;color:var(--gate)}
 .trail{list-style:none;display:flex;flex-wrap:wrap;gap:3px 0;margin:14px 0 0;padding:0;font-size:.78rem;color:var(--ink-3)}
 .trail li{display:flex;align-items:center;gap:4px}
 .trail li:not(:last-child)::after{content:"";width:12px;border-top:var(--hair) solid var(--rule);margin:0 7px 0 3px}
 .trail b{font-weight:400}
-.trail .cur b{font-weight:500;color:var(--ink-2)}
+.trail .cur b{color:var(--ink)}
 .facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:3px}
 .facts a{font-size:.78rem;color:var(--ink-3);text-underline-offset:3px;text-decoration-color:var(--rule);overflow-wrap:anywhere}
 .thread{margin-top:18px;display:flex;flex-direction:column;border-top:var(--hair) solid var(--rule-soft)}
@@ -584,32 +608,40 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .headsha{color:var(--ink-3);font-size:.78rem}
 .headsha code{background:none;padding:0}
 
+/* One document-level tooltip for hover and keyboard focus, positioned on the compositor. */
+.tip{position:fixed;left:0;top:0;z-index:50;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:6px;background:var(--ink);color:var(--plate);font-size:.75rem;font-weight:450;line-height:1.35;letter-spacing:.005em;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgb(23 38 61 / .16);opacity:0;transform:translate3d(var(--tx,0px),calc(var(--ty,0px) + var(--td,3px)),0);transition:opacity .12s cubic-bezier(.2,0,0,1),transform .12s cubic-bezier(.2,0,0,1)}
+.tip.on{opacity:1;transform:translate3d(var(--tx,0px),var(--ty,0px),0)}
+
 /* Below five columns' width the rail turns and runs down the page. Backlog goes last. */
 @media (max-width:980px){
-.line{display:flex;flex-direction:column;align-items:stretch;margin-top:22px}
-.loop,.avg:empty{display:none}
+.line{display:flex;flex-direction:column;align-items:stretch;margin-top:20px}
+.loop{display:none}
 .st{position:relative;padding:0;max-width:640px}
-.st.parked{order:9;margin-top:6px}
+.st.parked{order:9;margin-top:4px}
 .rail{position:absolute;top:0;left:0;margin:0;width:13px}
 .rail::before{display:none}
-.drop{padding:0 0 26px 18px;border-left-color:var(--rule)}
+.drop{padding:0 0 22px 18px;border-left-color:var(--rule)}
+.st.empty .drop{padding-bottom:14px}
 .st.parked .drop,.st.side .drop{border-left-color:transparent}
-.top .drawn{margin-left:0;width:100%}
-.bar{padding:0 18px}.dr{padding:6px 18px 36px}
+.bar{padding-left:18px;padding-right:max(10px,calc(var(--safe-right) + 10px))}
+.dr{padding:6px max(18px,calc(var(--safe-right) + 16px)) calc(36px + var(--safe-bottom)) 18px}
 }
 /* On a narrow drawer the index is a strip of marks under the bar; names are kept for screen readers. */
 @media (max-width:720px){
 .has-toc .cols{display:block}
 .has-toc .dr{padding-left:18px}
-.toc{top:44px;z-index:1;max-height:none;overflow:auto hidden;padding:0 12px;background:var(--plate);border-bottom:var(--hair) solid var(--rule-soft)}
+.toc{top:calc(44px + var(--safe-top));z-index:1;max-height:none;overflow:auto hidden;padding:0 12px;background:var(--plate);border-bottom:var(--hair) solid var(--rule-soft)}
 .toc ol{display:flex;border:0}
 .toc a{display:flex;justify-content:center;align-items:center;width:24px;height:30px;margin:0;padding:0;border:0;border-bottom:1.5px solid transparent}
 .toc a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .toc a[aria-current]{border-bottom-color:var(--ink)}
-.msg{scroll-margin-top:84px}
+.msg{scroll-margin-top:calc(84px + var(--safe-top))}
 }
-@media (max-width:480px){.sheet{padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}}
-@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;transition-delay:0s!important}}
+@media (max-width:480px){
+.sheet{padding-top:calc(var(--safe-top) + 16px);padding-bottom:calc(var(--safe-bottom) + 28px);padding-left:max(16px,var(--safe-left));padding-right:max(16px,var(--safe-right))}
+.top{gap:6px 8px}.drawn{font-size:.74rem;gap:1px}.drawn .stamp{margin-right:2px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}.spin{animation-duration:1.6s}}
 """
 
 
@@ -621,8 +653,8 @@ STATIONS = [
     ("done", "Done", "side end"),
 ]
 
-# Announces a copied ID to screen readers.
-SAY = "<p id=say class=sr aria-live=polite></p>"
+# Announces a copied ID to screen readers, and hosts the document-level tooltip.
+SAY = "<p id=say class=sr aria-live=polite></p><div id=tip class=tip role=tooltip hidden></div>"
 
 # Everything works without this. Esc closes a thread and focus goes back to the
 # entry that opened it. --hair is one device pixel in CSS px, so lines stay crisp
@@ -632,6 +664,17 @@ function hair(){const d=devicePixelRatio||1;document.documentElement.style.setPr
 hair();
 let opener=null;
 document.addEventListener('click',e=>{const a=e.target.closest('.item a.t');if(a)opener=a});
+// Hold .is-pressed briefly so quick taps show feedback, and drop it if a touch becomes a scroll.
+(()=>{
+  const sel='button,.ibtn,.chip,[role=button]';
+  let el=null,at=0,tm=0;
+  const show=b=>{clearTimeout(tm);tm=0;b.classList.add('is-pressed');at=performance.now()};
+  addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest(sel);if(!b||b.disabled)return;el=b;e.pointerType==='touch'?tm=setTimeout(()=>show(b),50):show(b)},{capture:true,passive:true});
+  const up=e=>{const b=el;el=null;if(!b)return;if(e.type==='pointercancel'){clearTimeout(tm);tm=0;b.classList.remove('is-pressed');return}if(tm)show(b);setTimeout(()=>b.classList.remove('is-pressed'),Math.max(0,100-(performance.now()-at)))};
+  addEventListener('pointerup',up,{capture:true,passive:true});
+  addEventListener('pointercancel',up,{capture:true,passive:true});
+  addEventListener('touchstart',()=>{},{passive:true});
+})();
 // Copy an ID. The check draws itself once; a second click draws it again. Without the
 // clipboard API, or when it refuses (an old browser, a page not served over https), a hidden
 // field copies it.
@@ -654,10 +697,10 @@ document.addEventListener('click',e=>{
     say.textContent='';say.textContent='Copied '+b.dataset.copy;
   },()=>{say.textContent='Could not copy '+b.dataset.copy});
 });
-// The section index. Its links keep the item's own hash, because the drawer is open only while
-// its id is the target; a click scrolls the drawer instead. The current section is the last one
-// whose top has passed under the bar, read once a frame while the drawer scrolls.
-for(const d of document.querySelectorAll('.drawer.has-toc')){
+// Drawer scroll hairline, and the section index of a long thread.
+for(const d of document.querySelectorAll('.drawer')){
+  d.addEventListener('scroll',()=>d.classList.toggle('scrolled',d.scrollTop>2),{passive:true});
+  if(!d.classList.contains('has-toc'))continue;
   const nav=d.querySelector('.toc'),links=[...nav.querySelectorAll('a')],secs=links.map(a=>document.getElementById(a.dataset.sec));
   let frame=0,held=null;
   const margin=()=>parseFloat(getComputedStyle(secs[0]).scrollMarginTop)||0;
@@ -689,6 +732,34 @@ for(const d of document.querySelectorAll('.drawer.has-toc')){
   for(const n of nav.querySelectorAll('span'))n.classList.toggle('cut',n.scrollWidth>n.clientWidth+1);
   update();
 }
+// Document-level tooltip: replaces native title boxes on hover and shows on keyboard focus.
+(()=>{
+  const tip=document.getElementById('tip');if(!tip)return;
+  let cur=null,tm=0,hideTm=0,warm=0;
+  const lift=el=>{const t=el.getAttribute('title');if(t){el.dataset.tip=t;el.removeAttribute('title');if(!el.getAttribute('aria-label')&&!el.textContent.trim())el.dataset.tipAria='1',el.setAttribute('aria-label',t)}return el.dataset.tip||''};
+  const put=el=>{if(!el)return;if(el.dataset.tip&&!el.hasAttribute('title'))el.setAttribute('title',el.dataset.tip);if(el.dataset.tipAria){el.removeAttribute('aria-label');delete el.dataset.tipAria}delete el.dataset.tip;if(el.getAttribute('aria-describedby')==='tip')el.removeAttribute('aria-describedby')};
+  const place=el=>{
+    const text=el.dataset.tip||el.getAttribute('title')||'';if(!text)return;
+    clearTimeout(hideTm);tip.textContent=text;tip.hidden=false;
+    const r=el.getBoundingClientRect(),tw=tip.offsetWidth,th=tip.offsetHeight;
+    const x=Math.min(Math.max(8,r.left+(r.width-tw)/2),Math.max(8,innerWidth-tw-8));
+    const above=r.top-th-8>=8;
+    const y=above?r.top-th-7:Math.min(innerHeight-th-8,r.bottom+7);
+    tip.style.setProperty('--tx',Math.round(x)+'px');
+    tip.style.setProperty('--ty',Math.round(y)+'px');
+    tip.style.setProperty('--td',above?'3px':'-3px');
+    el.setAttribute('aria-describedby','tip');
+    requestAnimationFrame(()=>tip.classList.add('on'));
+  };
+  const hide=()=>{clearTimeout(tm);tm=0;if(!cur)return;warm=performance.now();put(cur);cur=null;tip.classList.remove('on');clearTimeout(hideTm);hideTm=setTimeout(()=>{if(!cur)tip.hidden=true},130)};
+  const enter=el=>{if(el===cur)return;if(cur)put(cur);clearTimeout(tm);cur=el;const text=lift(el);if(!text){cur=null;return}const wait=performance.now()-warm<300?0:380;wait?tm=setTimeout(()=>cur===el&&place(el),wait):place(el)};
+  addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const el=e.target.closest&&e.target.closest('[title],[data-tip]');el?enter(el):hide()},{passive:true});
+  addEventListener('pointerdown',hide,{capture:true,passive:true});
+  addEventListener('focusin',e=>{const el=e.target.closest&&e.target.closest('[title],[data-tip]');if(el&&el.matches(':focus-visible')){if(cur&&cur!==el)put(cur);cur=el;place(el)}});
+  addEventListener('focusout',hide);
+  addEventListener('scroll',hide,{capture:true,passive:true});
+  addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
+})();
 addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash.startsWith('#item-'))location.hash='closed'});
 addEventListener('hashchange',()=>{if(!location.hash.startsWith('#item-')&&opener){opener.focus({preventScroll:true});opener=null}});
 """
@@ -712,14 +783,14 @@ def render_item(it, now):
     e = html.escape
     label = id_button(it["label"])
     if rounds(it) > 1:
-        label += f"<span> · round {it['round']}</span>"
+        label += f"<span class=rnd>· round {it['round']}</span>"
     cues = ""
-    if it["turn"] == "you":
+    if it["turn"] == "you" and it["folder"] != "ready":
         cues += f"<span class=ask>{ASK[it['folder']]}</span>"
     if it["problems"]:
         cues += "<span class=bad>Check the file</span>"
     return (
-        f'<li class=item data-id="{e(it["label"])}" data-folder={it["folder"]}><span class=meta><span>{label}</span>'
+        f'<li class=item data-id="{e(it["label"])}" data-folder={it["folder"]} data-file="{e(it["file"])}"><span class=meta><span>{label}</span>'
         f'<time title="{when(it["since"])}">{age(it["since"], now)}</time></span>'
         f'<a class=t href="#item-{it["id"]}">{e(it["title"])}</a>{cues}</li>')
 
@@ -728,14 +799,13 @@ def render_station(name, cls, items, shown, avg, now, archive=""):
     """A stage and its entries. `archive` is where the done items not shown are listed;
     without it they fold open in place."""
     stay = f"avg stay {avg}" if avg else ""
+    empty = "" if shown else " empty"
     out = [
-        f'<section class="st {cls}"><div class=rail><span class=node></span></div><div class=drop>'
+        f'<section class="st {cls}{empty}"><div class=rail><span class=node></span></div><div class=drop>'
         f"<div class=head><h2><span>{name}</span><b>{len(items)}</b></h2>"
         f'<span class=avg title="Average stay, finished stays only">{stay}</span></div>']
     if shown:
         out.append("<ul class=items>" + "".join(render_item(it, now) for it in shown) + "</ul>")
-    else:
-        out.append("<p class=idle>Nothing here</p>")
     rest = items[len(shown):]
     if rest and archive:
         out.append(f'<p class=more><a href="{html.escape(archive)}" rel="noopener">All {len(items)} done</a></p>')
@@ -818,10 +888,12 @@ def render_detail(it, now, owners):
             f'<section class=msg id="s{it["id"]}-{i}"><div class=who><b>{e(s["who"])}</b>{kind}<time>{e(s["time"])}</time></div>'
             f'<div class=body>{body_html(s["body"], s["kind"] == "review")}</div></section>')
     toc = render_toc(it, owners) if len(it["sections"]) >= TOC_FROM else ""
+    close_svg = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5"/></svg>'
     return (
         f'<article class=detail id="item-{it["id"]}" aria-label="{e(it["title"])}">'
-        f'<a class=shade href="#closed" tabindex=-1 aria-hidden=true></a><div class="drawer{" has-toc" if toc else ""}">'
-        f'<div class=bar><span>{id_button(it["label"])} · {it["folder"]}</span><a class=close href="#closed">Close</a></div>'
+        f'<a class=shade href="#closed" tabindex=-1 aria-hidden=true></a><div class="drawer{" has-toc" if toc else ""}" tabindex=-1>'
+        f'<div class=bar><span>{id_button(it["label"])} · {it["folder"]}</span>'
+        f'<a class="ibtn close" href="#closed" aria-label="Close" title="Close (Esc)">{close_svg}</a></div>'
         f'<div class=cols>{toc}<div class=dr><h2>{e(it["title"])}</h2>{call}{problems}{render_trail(it, now)}{branch}'
         f'<div class=thread>{"".join(thread)}</div></div></div></div></article>')
 
@@ -835,11 +907,24 @@ def by_folder(items):
     return by
 
 
-def render_sum(items, by):
+def sum_counts(items, by):
     yours = sum(1 for it in items if it["turn"] == "you")
     agents = sum(1 for it in items if it["turn"] == "agent")
-    gates = f"<b>{yours} at your gates</b> · " if yours else "Nothing at your gates · "
-    return f"{gates}{agents} with the agent · {len(by['done'])} done"
+    return yours, agents, len(by["done"])
+
+
+def sum_tip(yours, agents, done):
+    return f"{yours} at your gates · {agents} with the agent · {done} done"
+
+
+def render_sum(yours, agents, done):
+    g = "gates" if yours else "zero"
+    w = "work" if agents else "zero"
+    d = "done" if done else "zero"
+    return (
+        f'<span class="n {g}">{yours}</span><i class=sep aria-hidden=true>/</i>'
+        f'<span class="n {w}">{agents}</span><i class=sep aria-hidden=true>/</i>'
+        f'<span class="n {d}">{done}</span>')
 
 
 def render_line(items, by, now, archive=""):
@@ -857,19 +942,30 @@ def render_line(items, by, now, archive=""):
     return "".join(out)
 
 
+GH_ICON = (
+    '<svg viewBox="0 0 16 16" aria-hidden=true>'
+    '<path d="M6.25 3.25H3.75A1.25 1.25 0 0 0 2.5 4.5v7.75c0 .69.56 1.25 1.25 1.25h7.75c.69 0 1.25-.56 1.25-1.25V9.75"/>'
+    '<path d="M9.5 2.5h4v4M13.25 2.75 7.5 8.5"/></svg>'
+)
+
+
 def render(cfg, name, items, archive=False):
     """The board. With archive, older done items are left to done.html and their threads left out."""
     today = dt.datetime.now(TZ)
     now = today.timestamp()
     by = by_folder(items)
     e = html.escape
-    link = f'<a href="{e(cfg["github_url"])}" rel="noopener">GitHub</a> · ' if cfg.get("github_url") else ""
+    yours, agents, done = sum_counts(items, by)
+    tip = sum_tip(yours, agents, done)
+    link = (f'<a class=ibtn href="{e(cfg["github_url"])}" rel="noopener" aria-label="Open on GitHub" title="Open on GitHub">{GH_ICON}</a>'
+            if cfg.get("github_url") else "")
+    stamp = f'<time class=stamp title="Updated {today:%Y-%m-%d %H:%M}">{today:%b} {today.day}, {today:%H:%M}</time>'
     out = [
         "<!doctype html><html lang=en><head><meta charset=utf-8>",
         '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
         f"<title>{e(name)} · factory board</title><style>{CSS}</style></head><body><div class=sheet>",
-        f"<header class=top><h1>{e(name)}</h1><span class=sum>{render_sum(items, by)}</span>",
-        f"<span class=drawn>{link}Drawn {today:%b} {today.day}, {today:%H:%M}</span></header><main class=line>",
+        f'<header class=top><h1>{e(name)}</h1><span class=sum tabindex=0 title="{e(tip)}" aria-label="{e(tip)}">{render_sum(yours, agents, done)}</span>',
+        f"<span class=drawn>{stamp}{link}</span></header><main class=line>",
         render_line(items, by, now, ARCHIVE if archive else ""),
         "</main></div>",
     ]
@@ -892,12 +988,16 @@ def render_parts(cfg, name, items):
     archive = f"{url}/tree/{BOARD_BRANCH}/.factory/done" if url else ""
     older = by["done"][DONE_SHOWN:]
     owners = set(cfg.get("owners", []))
+    yours, agents, done = sum_counts(items, by)
     return {
         "name": name,
         "github_url": url,
-        "sum": render_sum(items, by),
-        "yours": sum(1 for it in items if it["turn"] == "you"),
+        "counts": [yours, agents, done],
+        "sum": render_sum(yours, agents, done),
+        "sum_tip": sum_tip(yours, agents, done),
+        "yours": yours,
         "drawn": f"{today:%b} {today.day}, {today:%H:%M}",
+        "drawn_full": f"{today:%Y-%m-%d %H:%M}",
         "line": render_line(items, by, now, archive),
         "details": [
             {"id": it["id"], "folder": it["folder"], "html": render_detail(it, now, owners)}
@@ -917,8 +1017,8 @@ def render_archive(cfg, name, items, board):
         "<!doctype html><html lang=en><head><meta charset=utf-8>",
         '<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
         f"<title>{e(name)} · done</title><style>{CSS}</style></head><body><div class=sheet>",
-        f"<header class=top><h1>{e(name)}</h1><span class=sum>{len(done)} done</span>",
-        f'<span class=drawn><a href="{e(board)}">Back to the board</a></span></header><main class=archive>',
+        f'<header class=top><h1>{e(name)}</h1><span class=sum title="{len(done)} done"><span class="n {"done" if done else "zero"}">{len(done)}</span></span>',
+        f'<span class=drawn><a class=back href="{e(board)}">Back to the board</a></span></header><main class=archive>',
     ]
     for i, (month, group) in enumerate(months.items()):
         out.append(f'<details{" open" if i == 0 else ""}><summary><span>{month}</span><b>{len(group)}</b></summary><ul>')

@@ -19,26 +19,44 @@ board.py's own, copied in by `python3 scripts/canvas.py page`; do not edit it he
    The accent appears only on what waits for you: the gate's diamond, the count, the ask.
    */
 :root{--ground:#fbfcfe;--plate:#fff;--ink:#17263d;--ink-2:#46566d;--ink-3:#66758a;--rule:#b4c2d4;--rule-soft:#dfe5ed;
---grid:rgb(30 75 140 / .028);--gate:#a24c0a;--stop:#a8352a;--ok:#2a6f50;--tint:rgb(23 38 61 / .04);--shade:rgb(23 38 61 / .1);--code:rgb(30 75 140 / .07);
---hair:1px;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;color-scheme:light}
+--grid:rgb(30 75 140 / .028);--gate:#a24c0a;--work:#245799;--stop:#a8352a;--ok:#2a6f50;
+--done-ink:color-mix(in srgb,var(--ok) 72%,var(--ink-3));--zero:color-mix(in srgb,var(--ink-3) 56%,var(--ground));
+--tint:rgb(23 38 61 / .045);--press:rgb(23 38 61 / .085);--shade:rgb(23 38 61 / .12);--code:rgb(30 75 140 / .07);
+--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);
+--ctl-sm:26px;--ctl-md:28px;--hair:1px;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;color-scheme:light}
+@media (pointer:coarse){:root{--ctl-sm:30px;--ctl-md:30px}}
 *{box-sizing:border-box}
 /* 24 CSS px is whole device pixels at 1, 1.25, 1.5 and 2x, and --hair is one device pixel, so the grid stays even. */
 body{margin:0;color:var(--ink);font:15px/1.5 var(--sans);font-variant-numeric:tabular-nums;background-color:var(--ground);
 background-image:linear-gradient(var(--grid) var(--hair),transparent 0),linear-gradient(90deg,var(--grid) var(--hair),transparent 0);background-size:24px 24px}
 ::selection{background:color-mix(in srgb,var(--gate) 22%,transparent)}
 a{color:inherit}
-:focus-visible{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px;border-radius:3px}
-.sheet{max-width:1280px;margin:0 auto;padding-block:30px 40px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px))}
+:where(button,.ibtn,.chip,summary,label:has(>input),.close){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px;border-radius:4px}
+.sheet{max-width:1280px;margin:0 auto;padding-top:calc(var(--safe-top) + 24px);padding-bottom:calc(var(--safe-bottom) + 40px);padding-left:max(28px,var(--safe-left));padding-right:max(28px,var(--safe-right))}
 
-.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding-bottom:14px;border-bottom:var(--hair) solid var(--rule-soft)}
-h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
-.sum{font-size:.88rem;color:var(--ink-3)}
-.sum b{font-weight:600;color:var(--gate)}
-.drawn{margin-left:auto;font-size:.8rem;color:var(--ink-3)}
-.drawn a{text-decoration-color:var(--rule);text-underline-offset:3px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:var(--ctl-md);padding-bottom:12px;border-bottom:var(--hair) solid var(--rule-soft)}
+h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.005em}
+/* Three numbers (gates / agent / done), one weight across states so digits never shift width. */
+.sum{display:inline-flex;align-items:baseline;gap:4px;padding:2px 5px;margin:-2px -2px;border-radius:4px;font-size:.86rem;font-weight:500;line-height:1.3;color:var(--ink-3);cursor:default}
+.sum .gates{color:var(--gate)}
+.sum .work{color:var(--work)}
+.sum .done{color:var(--done-ink)}
+.sum .zero{color:var(--zero)}
+.sum .sep{font-style:normal;font-weight:400;color:var(--rule);user-select:none}
+.drawn{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-size:.78rem;color:var(--ink-3)}
+.drawn .stamp{margin-right:4px;cursor:default;white-space:nowrap}
+.drawn a.back{text-decoration-color:var(--rule);text-underline-offset:3px}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-md);height:var(--ctl-md);padding:0;border:0;border-radius:6px;background:transparent;color:var(--ink-3);cursor:pointer;text-decoration:none;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s,color .12s}
+.ibtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+@media (hover:hover){.ibtn:not(:disabled):hover{background:var(--tint);color:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms,color .12s}}
+.ibtn:where(:active,.is-pressed):not(:disabled){transform:scale(.95);background:var(--press);color:var(--ink);transition-duration:40ms}
+.ibtn:disabled{opacity:.45;cursor:default}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .75s linear infinite;transform-origin:50% 50%}
 
 /* Columns touch, so each stage's rail runs straight into the next node. */
-.line{display:grid;grid-template-columns:minmax(0,.86fr) repeat(3,minmax(0,1fr)) minmax(0,.86fr);align-items:start;margin-top:26px}
+.line{display:grid;grid-template-columns:minmax(0,.86fr) repeat(3,minmax(0,1fr)) minmax(0,.86fr);align-items:start;margin-top:24px}
 .loop{grid-column:2;grid-row:1;position:relative;margin-left:6px;width:100%;height:20px;border:var(--hair) dashed var(--rule);border-bottom:0;border-radius:7px 7px 0 0}
 .loop span{position:absolute;top:-.72em;left:50%;transform:translateX(-50%);padding:0 7px;background:var(--ground);font-size:.72rem;line-height:1.4;color:var(--ink-3);white-space:nowrap}
 .st{grid-row:2;min-width:0;padding-right:26px}
@@ -54,9 +72,10 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .drop{margin-left:6px;padding:10px 0 2px 14px;border-left:var(--hair) solid var(--rule-soft)}
 .head h2{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:600;line-height:1.3}
 .head h2 b{font-size:.84rem;font-weight:400;color:var(--ink-3)}
-.avg{display:block;min-height:1.4em;margin-top:1px;font-size:.76rem;line-height:1.4;color:var(--ink-3)}
-.items{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-.item{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px;padding:6px 8px 7px;border-radius:5px;transition:background-color 0s}
+.avg{display:block;margin-top:1px;font-size:.76rem;line-height:1.4;color:var(--ink-3)}
+.avg:empty{display:none}
+.items{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.item{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px;padding:6px 8px 7px;border-radius:6px;transition:background-color 0s}
 /* The title's link covers the whole entry; the ID button sits above it. */
 .item a.t{text-decoration:none}
 .item a.t::after{content:"";position:absolute;inset:0;border-radius:inherit}
@@ -64,7 +83,9 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .item:has(a.t:focus-visible){outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
 /* Calm hover: the tint comes in after a beat and leaves at once, so a sweep flashes nothing. */
 @media (hover:hover){.item:hover{background:var(--tint);transition:background-color .14s ease-out 60ms}}
-.meta{display:flex;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta>span{display:inline-flex;align-items:center;min-width:0}
+.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em}
 .t{font-size:.92rem;font-weight:500;line-height:1.36;text-wrap:pretty;overflow-wrap:anywhere}
 .st.side .t{font-weight:400;color:var(--ink-2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -81,10 +102,13 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 /* pathLength=1, so a dash of 1 is the whole stroke: the offset runs 1 → 0 to draw it. */
 .id .ok path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .2s}
 .id.copied .ok path{stroke-dashoffset:0;transition:stroke-dashoffset .26s cubic-bezier(.2,0,0,1)}
-.ask{margin-top:1px;font-size:.8rem;line-height:1.35;color:var(--gate)}
+.ask{margin-top:1px;font-size:.78rem;line-height:1.35;color:var(--gate)}
+/* Ready is already the owner's gate: repeating "Check, then ship" on every card says it five times. */
+.item[data-folder="ready"] .ask{display:none}
 .bad,.problems{font-size:.8rem;line-height:1.35;color:var(--stop)}
 .problems{margin:6px 0 0}
 .more,.idle{margin:10px 0 0;font-size:.8rem;color:var(--ink-3)}
+.idle:empty{display:none}
 .more summary{display:inline-block;list-style:none;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
 .more summary::-webkit-details-marker{display:none}
 .more .hide,.more[open] .show{display:none}
@@ -104,17 +128,17 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 
 
 /* The thread is a second sheet. Only transform and opacity move, so it stays smooth however long
-   the thread is; visibility waits for the slide before it hides. */
-.detail{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .2s}
+   the thread is; the exit is brisker than the entrance, and visibility waits for it. */
+.detail{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .15s}
 .detail:target{visibility:visible;transition:none}
-.shade{position:absolute;inset:0;background:var(--shade);opacity:0;transition:opacity .2s}
-.detail:target .shade{opacity:1}
-.drawer{position:absolute;inset:0 0 0 auto;width:min(660px,100%);background:var(--plate);border-left:var(--hair) solid var(--rule-soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;opacity:0;transform:translateX(24px);transition:transform .24s cubic-bezier(.2,0,0,1),opacity .14s}
-.detail:target .drawer{opacity:1;transform:none}
-.bar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 30px;background:var(--plate);font-size:.82rem;color:var(--ink-3)}
-.close{display:flex;align-items:center;min-height:44px;padding-left:16px;text-decoration:none}
-@media (hover:hover){.close:hover{color:var(--ink)}}
-.dr{min-width:0;padding:8px 30px 44px}
+.shade{position:absolute;inset:0;background:var(--shade);opacity:0;transition:opacity .15s cubic-bezier(.4,0,1,1)}
+.detail:target .shade{opacity:1;transition:opacity .2s cubic-bezier(.2,0,0,1)}
+.drawer{position:absolute;inset:0 0 0 auto;width:min(660px,100%);background:var(--plate);border-left:var(--hair) solid var(--rule-soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;opacity:0;transform:translateX(20px);transition:transform .15s cubic-bezier(.4,0,1,1),opacity .12s cubic-bezier(.4,0,1,1)}
+.drawer:focus{outline:none}
+.detail:target .drawer{opacity:1;transform:none;transition:transform .22s cubic-bezier(.2,0,0,1),opacity .16s cubic-bezier(.2,0,0,1)}
+.bar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;min-height:calc(44px + var(--safe-top));padding:var(--safe-top) max(21px,calc(var(--safe-right) + 12px)) 0 30px;background:color-mix(in srgb,var(--plate) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:var(--hair) solid transparent;font-size:.8rem;color:var(--ink-3)}
+.drawer.scrolled .bar{border-bottom-color:var(--rule-soft)}
+.dr{min-width:0;padding:8px max(30px,calc(var(--safe-right) + 18px)) calc(44px + var(--safe-bottom)) 30px}
 /* A long thread gets an index beside it, sticky under the bar, named by kind or first words (the
    time is in the thread, and in each name's tooltip). Each mark says what a section is:
    your notes solid ink, other people's hollow, the factory's reports pale, a plan a square,
@@ -122,7 +146,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .drawer.has-toc{width:min(860px,100%)}
 .has-toc .cols{display:grid;grid-template-columns:212px minmax(0,1fr)}
 .has-toc .dr{padding-left:22px}
-.toc{position:sticky;top:44px;align-self:start;max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 0 24px 30px}
+.toc{position:sticky;top:calc(44px + var(--safe-top));align-self:start;max-height:calc(100dvh - 44px - var(--safe-top));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:14px 0 calc(24px + var(--safe-bottom)) 30px}
 .toc ol{list-style:none;margin:0;padding:0;border-left:var(--hair) solid var(--rule-soft)}
 .toc a{position:relative;display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;align-items:center;margin-left:calc(-1 * var(--hair));padding:4px 6px 4px 10px;border-left:var(--hair) solid transparent;font-size:.78rem;line-height:1.35;color:var(--ink-3);text-decoration:none}
 .toc a span{overflow:hidden;white-space:nowrap}
@@ -131,7 +155,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .toc a span.cut{mask-image:linear-gradient(to right,#000 calc(100% - 2.4em),transparent)}
 @media (hover:hover){.toc a:hover span{color:var(--ink)}}
 .toc a[aria-current]{border-left-color:var(--ink)}
-.toc a[aria-current] span{color:var(--ink);font-weight:500}
+.toc a[aria-current] span{color:var(--ink)}
 .toc i{justify-self:center;width:7px;height:7px;border-radius:50%;background:var(--rule)}
 .toc .owner i{background:var(--ink)}
 .toc .other i{background:none;border:var(--hair) solid var(--ink-3)}
@@ -140,14 +164,14 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .toc .review.pass i{background:var(--ok)}
 .toc .review.fix i{background:var(--stop)}
 .toc .question i{background:var(--gate)}
-.msg{scroll-margin-top:52px}
+.msg{scroll-margin-top:calc(52px + var(--safe-top))}
 .dr h2{margin:0;font-size:1.32rem;font-weight:600;line-height:1.25;letter-spacing:-.012em;text-wrap:balance}
 .call{margin:6px 0 0;font-size:.9rem;color:var(--gate)}
 .trail{list-style:none;display:flex;flex-wrap:wrap;gap:3px 0;margin:14px 0 0;padding:0;font-size:.78rem;color:var(--ink-3)}
 .trail li{display:flex;align-items:center;gap:4px}
 .trail li:not(:last-child)::after{content:"";width:12px;border-top:var(--hair) solid var(--rule);margin:0 7px 0 3px}
 .trail b{font-weight:400}
-.trail .cur b{font-weight:500;color:var(--ink-2)}
+.trail .cur b{color:var(--ink)}
 .facts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:3px}
 .facts a{font-size:.78rem;color:var(--ink-3);text-underline-offset:3px;text-decoration-color:var(--rule);overflow-wrap:anywhere}
 .thread{margin-top:18px;display:flex;flex-direction:column;border-top:var(--hair) solid var(--rule-soft)}
@@ -173,84 +197,144 @@ h1{margin:0;font-size:1.06rem;font-weight:600;letter-spacing:-.005em}
 .headsha{color:var(--ink-3);font-size:.78rem}
 .headsha code{background:none;padding:0}
 
+/* One document-level tooltip for hover and keyboard focus, positioned on the compositor. */
+.tip{position:fixed;left:0;top:0;z-index:50;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;border-radius:6px;background:var(--ink);color:var(--plate);font-size:.75rem;font-weight:450;line-height:1.35;letter-spacing:.005em;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgb(23 38 61 / .16);opacity:0;transform:translate3d(var(--tx,0px),calc(var(--ty,0px) + var(--td,3px)),0);transition:opacity .12s cubic-bezier(.2,0,0,1),transform .12s cubic-bezier(.2,0,0,1)}
+.tip.on{opacity:1;transform:translate3d(var(--tx,0px),var(--ty,0px),0)}
+
 /* Below five columns' width the rail turns and runs down the page. Backlog goes last. */
 @media (max-width:980px){
-.line{display:flex;flex-direction:column;align-items:stretch;margin-top:22px}
-.loop,.avg:empty{display:none}
+.line{display:flex;flex-direction:column;align-items:stretch;margin-top:20px}
+.loop{display:none}
 .st{position:relative;padding:0;max-width:640px}
-.st.parked{order:9;margin-top:6px}
+.st.parked{order:9;margin-top:4px}
 .rail{position:absolute;top:0;left:0;margin:0;width:13px}
 .rail::before{display:none}
-.drop{padding:0 0 26px 18px;border-left-color:var(--rule)}
+.drop{padding:0 0 22px 18px;border-left-color:var(--rule)}
+.st.empty .drop{padding-bottom:14px}
 .st.parked .drop,.st.side .drop{border-left-color:transparent}
-.top .drawn{margin-left:0;width:100%}
-.bar{padding:0 18px}.dr{padding:6px 18px 36px}
+.bar{padding-left:18px;padding-right:max(10px,calc(var(--safe-right) + 10px))}
+.dr{padding:6px max(18px,calc(var(--safe-right) + 16px)) calc(36px + var(--safe-bottom)) 18px}
 }
 /* On a narrow drawer the index is a strip of marks under the bar; names are kept for screen readers. */
 @media (max-width:720px){
 .has-toc .cols{display:block}
 .has-toc .dr{padding-left:18px}
-.toc{top:44px;z-index:1;max-height:none;overflow:auto hidden;padding:0 12px;background:var(--plate);border-bottom:var(--hair) solid var(--rule-soft)}
+.toc{top:calc(44px + var(--safe-top));z-index:1;max-height:none;overflow:auto hidden;padding:0 12px;background:var(--plate);border-bottom:var(--hair) solid var(--rule-soft)}
 .toc ol{display:flex;border:0}
 .toc a{display:flex;justify-content:center;align-items:center;width:24px;height:30px;margin:0;padding:0;border:0;border-bottom:1.5px solid transparent}
 .toc a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .toc a[aria-current]{border-bottom-color:var(--ink)}
-.msg{scroll-margin-top:84px}
+.msg{scroll-margin-top:calc(84px + var(--safe-top))}
 }
-@media (max-width:480px){.sheet{padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}}
-@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important;transition-delay:0s!important}}
+@media (max-width:480px){
+.sheet{padding-top:calc(var(--safe-top) + 16px);padding-bottom:calc(var(--safe-bottom) + 28px);padding-left:max(16px,var(--safe-left));padding-right:max(16px,var(--safe-right))}
+.top{gap:6px 8px}.drawn{font-size:.74rem;gap:1px}.drawn .stamp{margin-right:2px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}.spin{animation-duration:1.6s}}
 /* end board.py:CSS */
 </style>
 <style>
 /* The page's own. A thread opens by class here, not by :target: the page has no address to change. */
 .detail.open{visibility:visible;transition:none}
-.detail.open .shade{opacity:1}
-.detail.open .drawer{opacity:1;transform:none}
+.detail.open .shade{opacity:1;transition:opacity .2s cubic-bezier(.2,0,0,1)}
+.detail.open .drawer{opacity:1;transform:none;transition:transform .22s cubic-bezier(.2,0,0,1),opacity .16s cubic-bezier(.2,0,0,1)}
 .shade{cursor:default}
 .item a.t:not([href]){cursor:default}
-
-/* The name is the choice of repository when there are several: the select lies over it, unseen. */
-h1.many{position:relative;padding-right:15px;border-radius:3px}
-h1.many::after{content:"";position:absolute;right:2px;top:50%;width:5px;height:5px;border:solid var(--ink-3);border-width:0 1.5px 1.5px 0;transform:translateY(-75%) rotate(45deg);pointer-events:none}
-h1 select{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;opacity:0;cursor:pointer;font:inherit;font-weight:400}
-h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
-
-/* An action is a quiet text button, drawn as the board's links are. */
-.act{-webkit-user-select:none;user-select:none;margin:-6px 0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
-@media (hover:hover){.act:not(:disabled):hover{color:var(--ink)}}
-.act:active:not(:disabled){opacity:.6}
-.act:disabled{cursor:default;text-decoration:none}
-.acts{margin:8px 0 0;font-size:.8rem;line-height:1.4;color:var(--ink-3)}
-.acts .act.go{color:var(--gate);text-decoration-color:color-mix(in srgb,var(--gate) 40%,transparent)}
-.notes{margin:10px 0 0;font-size:.8rem;line-height:1.4;color:var(--ink-3)}
-.notes.bad{color:var(--stop)}
-.notes:empty{display:none}
 .line:empty{display:none}
 
-/* A ready item is ticked to be shipped. The box sits above the entry's link, with room to hit. */
-.pick{position:relative;z-index:1;display:inline-flex;vertical-align:-2px;margin-right:7px;cursor:pointer}
-.pick::before{content:"";position:absolute;inset:-9px}
-.pick input{margin:0;width:13px;height:13px;accent-color:var(--gate);cursor:pointer}
+/* Repository switcher: negative left margin keeps the name flush with the rail below while giving
+   hover and press an even pill, and the caret's ink sits the same distance from the right edge. */
+.rwrap{position:relative;display:inline-flex;align-items:center}
+.rbtn{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-md);margin-left:-8px;padding:0 7px 0 8px;border:0;border-radius:6px;background:transparent;font:inherit;color:inherit;cursor:pointer;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s}
+@media (hover:hover){.rbtn:hover{background:var(--tint);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms}}
+.rbtn:where(:active,.is-pressed){transform:scale(.98);background:var(--press);transition-duration:40ms}
+.rbtn[aria-expanded="true"]{background:var(--tint)}
+.rbtn .caret{width:12px;height:12px;fill:none;stroke:var(--ink-3);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .11s cubic-bezier(.4,0,1,1),stroke .12s}
+.rbtn[aria-expanded="true"] .caret{transform:rotate(180deg);stroke:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),stroke .12s}
+
+.rmenu{position:fixed;left:0;top:0;z-index:30;min-width:240px;max-width:min(340px,calc(100vw - 24px));max-height:min(380px,calc(100dvh - 76px - var(--safe-top) - var(--safe-bottom)));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:4px;border:var(--hair) solid var(--rule-soft);border-radius:9px;background:var(--plate);box-shadow:0 10px 28px rgb(23 38 61 / .12),0 2px 6px rgb(23 38 61 / .05);transform-origin:top left;opacity:0;transform:translate3d(var(--mx,0px),calc(var(--my,0px) - 4px),0) scale(.97);transition:opacity .11s cubic-bezier(.4,0,1,1),transform .11s cubic-bezier(.4,0,1,1)}
+.rmenu.open{opacity:1;transform:translate3d(var(--mx,0px),var(--my,0px),0) scale(1);transition:opacity .16s cubic-bezier(.2,0,0,1),transform .16s cubic-bezier(.2,0,0,1)}
+.ropt{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:6px;background:transparent;font:400 .86rem/1.3 var(--sans);color:var(--ink-2);text-align:left;cursor:pointer;transition:background-color 0s,color .1s}
+@media (hover:hover){.ropt:hover{background:var(--tint);color:var(--ink);transition:background-color .1s ease 40ms,color .1s}}
+.ropt[aria-selected="true"]{background:var(--tint);color:var(--ink)}
+.ropt:focus-visible{outline-offset:-1.5px}
+.ropt:where(:active,.is-pressed){background:var(--press);transition-duration:40ms}
+.ropt .rlbl{min-width:0;overflow:hidden;white-space:nowrap}
+.ropt .rlbl.cut{mask-image:linear-gradient(to right,#000 calc(100% - 2em),transparent)}
+.ropt .rright{flex:none;display:inline-flex;align-items:center;gap:6px}
+.ropt .rspin{width:11px;height:11px;display:inline-flex;color:var(--work)}
+.ropt .rspin svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.ropt .sum{margin:0;padding:0;font-size:.78rem;pointer-events:none}
+.ropt .rbad{font-size:.75rem;font-weight:500;color:var(--stop)}
+
+.drawn .stamp.stale{color:var(--gate)}
+
+/* Stage run chips: fixed token height so swapping in a spinner never shifts the cards below. */
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:9px 0 0}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--ctl-sm);padding:0 10px;border:var(--hair) solid var(--rule-soft);border-radius:6px;background:var(--plate);font:500 .76rem/1 var(--sans);color:var(--ink-2);cursor:pointer;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s,border-color .12s,color .12s}
+.chip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;pointer-events:none}
+@media (hover:hover){.chip:not(:disabled):hover{border-color:var(--rule);background:var(--tint);color:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms,border-color .12s,color .12s}}
+.chip:where(:active,.is-pressed):not(:disabled){transform:scale(.97);background:var(--press);transition-duration:40ms}
+.chip:disabled{color:var(--zero);background:transparent;border-color:var(--rule-soft);cursor:default}
+.chip.go{color:var(--gate);border-color:color-mix(in srgb,var(--gate) 36%,var(--rule-soft));background:color-mix(in srgb,var(--gate) 6%,var(--plate))}
+@media (hover:hover){.chip.go:not(:disabled):hover{border-color:color-mix(in srgb,var(--gate) 55%,var(--rule));background:color-mix(in srgb,var(--gate) 11%,var(--plate));color:var(--gate)}}
+.chip.go:where(:active,.is-pressed):not(:disabled){background:color-mix(in srgb,var(--gate) 16%,var(--plate))}
+.chip.running{color:var(--work);border-color:color-mix(in srgb,var(--work) 28%,var(--rule-soft));background:color-mix(in srgb,var(--work) 5%,var(--plate));cursor:default}
+.chip.running.go{color:var(--gate);border-color:color-mix(in srgb,var(--gate) 32%,var(--rule-soft));background:color-mix(in srgb,var(--gate) 6%,var(--plate))}
+.qbtn{display:inline-flex;align-items:center;height:var(--ctl-sm);padding:0 7px;border:0;border-radius:5px;background:transparent;font:400 .75rem/1 var(--sans);color:var(--ink-3);cursor:pointer;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s,color .12s}
+@media (hover:hover){.qbtn:not(:disabled):hover{background:var(--tint);color:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms,color .12s}}
+.qbtn:where(:active,.is-pressed):not(:disabled){transform:scale(.96);background:var(--press);transition-duration:40ms}
+.qbtn:disabled{opacity:.45;cursor:default}
+
+/* Ready item checkbox: sits above the card's stretched link without overlapping the ID button. */
+.pick{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;padding:5px;margin:-5px 2px -5px -5px;cursor:pointer;border-radius:5px}
+.pick input{position:absolute;opacity:0;width:14px;height:14px;margin:0;cursor:pointer}
+.pick .pbox{width:14px;height:14px;border:var(--hair) solid var(--rule);border-radius:3.5px;background:var(--plate);fill:none;stroke:#fff;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;transition:background-color .12s,border-color .12s,transform .12s}
+.pick .pbox path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .18s cubic-bezier(.2,0,0,1)}
+@media (hover:hover){.pick:hover .pbox{border-color:var(--ink-3)}}
+.pick:where(:active,.is-pressed) .pbox{transform:scale(.92)}
+.pick input:checked+.pbox{background:var(--gate);border-color:var(--gate)}
+.pick input:checked+.pbox path{stroke-dashoffset:0}
+.pick input:focus-visible+.pbox{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
+
+/* Empty / problem state and initial loading spinner. */
+.state-box{display:flex;align-items:center;justify-content:center;min-height:140px;margin:18px 0 0;font-size:.84rem;color:var(--ink-3);text-align:center;text-wrap:balance}
+.state-box:empty{display:none}
+.state-box.bad{justify-content:flex-start;min-height:0;margin-top:16px;color:var(--stop);text-align:left}
+.state-box .lspin{width:18px;height:18px;fill:none;stroke:var(--ink-3);stroke-width:1.6;stroke-linecap:round}
+
+/* Floating toast for transient errors, so the board never jumps vertically. */
+.toast{position:fixed;left:50%;bottom:calc(16px + var(--safe-bottom));z-index:40;max-width:min(460px,calc(100vw - 32px - var(--safe-left) - var(--safe-right)));padding:7px 13px;border:var(--hair) solid color-mix(in srgb,var(--stop) 26%,var(--rule-soft));border-radius:8px;background:var(--plate);color:var(--stop);font-size:.8rem;line-height:1.4;box-shadow:0 8px 24px rgb(23 38 61 / .12);opacity:0;transform:translate(-50%,8px);pointer-events:none;transition:opacity .14s cubic-bezier(.4,0,1,1),transform .14s cubic-bezier(.4,0,1,1)}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto;transition:opacity .18s cubic-bezier(.2,0,0,1),transform .18s cubic-bezier(.2,0,0,1)}
 </style>
 </head>
 <body>
 <div class=sheet>
 <header class=top>
-<h1 id=title><span id=name>Factory</span><select id=repo aria-label="Repository" hidden></select></h1>
-<span class=sum id=sum></span>
+<h1 class=rwrap id=title><span id=name>Factory</span></h1>
+<span class=sum id=sum hidden></span>
 <span class=drawn id=drawn></span>
 </header>
-<p class=notes id=note role=status></p>
 <main class=line id=line></main>
-<p class=idle id=idle></p>
+<div class=state-box id=idle role=status></div>
 </div>
+<div class=rmenu id=repo-menu role=listbox aria-label="Repositories" hidden></div>
 <div id=details></div>
+<div id=toast class=toast role=alert hidden></div>
 <p id=say class=sr aria-live=polite></p>
+<div id=tip class=tip role=tooltip hidden></div>
 <script>
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // SVG icons: 16x16 viewBox, 1.5px stroke, Crisp on 1x..3x.
+  const ICON_SPIN = '<svg class=spin viewBox="0 0 16 16" aria-hidden=true><circle cx=8 cy=8 r=5.25 stroke-opacity=.22 /><path d="M13.25 8a5.25 5.25 0 0 0-5.25-5.25"/></svg>';
+  const ICON_REFRESH = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M13.25 8a5.25 5.25 0 1 1-1.4-3.58L13.25 5.8"/><path d="M13.25 2.75v3.1h-3.1"/></svg>';
+  const ICON_CLEAN = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M3.25 4.5h9.5"/><path d="M6.25 4.5V3.25c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V4.5"/><path d="M4.6 4.5l.52 8.1c.04.64.57 1.15 1.22 1.15h3.32c.65 0 1.18-.51 1.22-1.15L11.4 4.5"/></svg>';
+  const ICON_GH = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M6.25 3.25H3.75A1.25 1.25 0 0 0 2.5 4.5v7.75c0 .69.56 1.25 1.25 1.25h7.75c.69 0 1.25-.56 1.25-1.25V9.75"/><path d="M9.5 2.5h4v4M13.25 2.75 7.5 8.5"/></svg>';
+  const ICON_CARET = '<svg class=caret viewBox="0 0 12 12" aria-hidden=true><path d="M2.75 4.5 6 7.75 9.25 4.5"/></svg>';
 
   // One device pixel for every line, as on the web board.
   function hair() {
@@ -260,78 +344,323 @@ h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transp
   }
   hair();
 
-  let state = null;        // what state.json holds
-  let actions = [];        // the action names the Console lets this page ask for
-  let chat = false;        // false when the page is open beside no chat: a run needs one
-  let chosen = "";         // OWNER/REPO shown, kept on this device
-  let drawn = "";          // repo and rev of the board now in the page
-  let waiting = false;     // a newer state came while a thread was open
-  let busy = "";           // the action in flight
+  // Hold .is-pressed briefly so quick taps show feedback, and drop it if a touch becomes a scroll.
+  (() => {
+    const sel = "button,.ibtn,.chip,.qbtn,.pick,[role=button],[role=option]";
+    let el = null, at = 0, tm = 0;
+    const show = (b) => { clearTimeout(tm); tm = 0; b.classList.add("is-pressed"); at = performance.now(); };
+    addEventListener("pointerdown", (e) => {
+      const b = e.target.closest && e.target.closest(sel);
+      if (!b || b.disabled) return;
+      el = b;
+      e.pointerType === "touch" ? tm = setTimeout(() => show(b), 50) : show(b);
+    }, { capture: true, passive: true });
+    const up = (e) => {
+      const b = el; el = null;
+      if (!b) return;
+      if (e.type === "pointercancel") { clearTimeout(tm); tm = 0; b.classList.remove("is-pressed"); return; }
+      if (tm) show(b);
+      setTimeout(() => b.classList.remove("is-pressed"), Math.max(0, 100 - (performance.now() - at)));
+    };
+    addEventListener("pointerup", up, { capture: true, passive: true });
+    addEventListener("pointercancel", up, { capture: true, passive: true });
+    addEventListener("touchstart", () => {}, { passive: true });
+  })();
+
+  // Document-level tooltip: hover (instant while warm) and keyboard :focus-visible.
+  const tooltip = (() => {
+    const tip = $("tip");
+    let cur = null, tm = 0, hideTm = 0, warm = 0;
+    const lift = (el) => {
+      const t = el.getAttribute("title");
+      if (t) {
+        el.dataset.tip = t;
+        el.removeAttribute("title");
+        if (!el.getAttribute("aria-label") && !el.textContent.trim()) { el.dataset.tipAria = "1"; el.setAttribute("aria-label", t); }
+      }
+      return el.dataset.tip || "";
+    };
+    const put = (el) => {
+      if (!el) return;
+      if (el.dataset.tip && !el.hasAttribute("title")) el.setAttribute("title", el.dataset.tip);
+      if (el.dataset.tipAria) { el.removeAttribute("aria-label"); delete el.dataset.tipAria; }
+      delete el.dataset.tip;
+      if (el.getAttribute("aria-describedby") === "tip") el.removeAttribute("aria-describedby");
+    };
+    const place = (el) => {
+      const text = el.dataset.tip || el.getAttribute("title") || "";
+      if (!text || !el.isConnected) return;
+      clearTimeout(hideTm);
+      tip.textContent = text;
+      tip.hidden = false;
+      const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      const x = Math.min(Math.max(8, r.left + (r.width - tw) / 2), Math.max(8, innerWidth - tw - 8));
+      const above = r.top - th - 8 >= 8;
+      const y = above ? r.top - th - 7 : Math.min(innerHeight - th - 8, r.bottom + 7);
+      tip.style.setProperty("--tx", Math.round(x) + "px");
+      tip.style.setProperty("--ty", Math.round(y) + "px");
+      tip.style.setProperty("--td", above ? "3px" : "-3px");
+      el.setAttribute("aria-describedby", "tip");
+      requestAnimationFrame(() => tip.classList.add("on"));
+    };
+    const hide = () => {
+      clearTimeout(tm); tm = 0;
+      if (!cur) return;
+      warm = performance.now();
+      put(cur); cur = null;
+      tip.classList.remove("on");
+      clearTimeout(hideTm);
+      hideTm = setTimeout(() => { if (!cur) tip.hidden = true; }, 130);
+    };
+    const enter = (el) => {
+      if (el === cur) return;
+      if (cur) put(cur);
+      clearTimeout(tm); cur = el;
+      const text = lift(el);
+      if (!text) { cur = null; return; }
+      const wait = performance.now() - warm < 300 ? 0 : 380;
+      wait ? tm = setTimeout(() => cur === el && place(el), wait) : place(el);
+    };
+    addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      const el = e.target.closest && e.target.closest("[title],[data-tip]");
+      el ? enter(el) : hide();
+    }, { passive: true });
+    addEventListener("pointerdown", hide, { capture: true, passive: true });
+    addEventListener("focusin", (e) => {
+      const el = e.target.closest && e.target.closest("[title],[data-tip]");
+      if (el && el.matches(":focus-visible")) { if (cur && cur !== el) put(cur); cur = el; place(el); }
+    });
+    addEventListener("focusout", hide);
+    addEventListener("scroll", hide, { capture: true, passive: true });
+    addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+    return { hide };
+  })();
+
+  let state = null;         // what state.json holds
+  let actions = [];         // the action names the Console lets this page ask for
+  let chat = false;         // false when the page is open beside no chat: a run needs one
+  let chosen = "";          // OWNER/REPO shown, kept on this device
+  let drawn = "";           // repo and rev of the board now in the page
+  let waiting = false;      // a newer state came while a thread was open
+  let busy = "";            // the action in flight at the Console
+  let busyRepo = "";        // the repository busy was asked for
   let busyTimer = 0;
-  let flash = null;        // {text, bad}: what the last action said, for a while
-  let flashTimer = 0;
-  let opened = null;       // the open thread
-  let opener = null;       // the entry that opened it
-  const picked = new Map(); // repo -> the ready items ticked
+  let queued = null;        // {action, args} clicked while an automatic refresh was in flight
+  let menuOpen = false;
+  let menuHideTimer = 0;
+  let toastTimer = 0;
+  let toastHideTimer = 0;
+  let opened = null;        // the open thread
+  let opener = null;        // the entry that opened it
+  const picked = new Map(); // repo -> Set of ready item IDs ticked
+  const started = new Map(); // "repo:run" -> {at, wall} for chat tasks started from this page
 
   const RUN_LABEL = { build: "Build", review: "Review", ship: "Ship", clean: "Clean" };
-  const STAGE = ["backlog", "new", "review", "ready", "done"]; // the stages' order on the board
+  const STAGE = ["backlog", "new", "review", "ready", "done"];
 
   const can = (name) => actions.includes(name);
-  const runs = (name) => chat && can(name); // build, review, ship and clean are tasks in a chat
+  const runs = (name) => chat && can(name);
   const repos = () => (state && Array.isArray(state.repos) ? state.repos : []);
   const current = () => repos().find((r) => r.repo === chosen) || repos()[0] || null;
   const picks = (repo) => { if (!picked.has(repo)) picked.set(repo, new Set()); return picked.get(repo); };
 
+  // Reads [yours, agents, done] from either the current state format or an older cached state.json.
+  function countsOf(repo) {
+    if (Array.isArray(repo.counts) && repo.counts.length === 3) return repo.counts.map((n) => Number(n) || 0);
+    const raw = String(repo.sum || "").replace(/<[^>]+>/g, "");
+    const g = /(\d+)\s+at your gates/.exec(raw);
+    const w = /(\d+)\s+with the agent/.exec(raw);
+    const d = /(\d+)\s+done/.exec(raw);
+    return [g ? Number(g[1]) : (Number(repo.yours) || 0), w ? Number(w[1]) : 0, d ? Number(d[1]) : 0];
+  }
+
+  function sumHTML(counts) {
+    const [y, a, d] = counts;
+    return `<span class="n ${y ? "gates" : "zero"}">${y}</span><i class=sep aria-hidden=true>/</i>` +
+           `<span class="n ${a ? "work" : "zero"}">${a}</span><i class=sep aria-hidden=true>/</i>` +
+           `<span class="n ${d ? "done" : "zero"}">${d}</span>`;
+  }
+
+  function sumTip(repo, counts) {
+    if (repo.sum_tip) return repo.sum_tip;
+    const [y, a, d] = counts;
+    return `${y} at your gates · ${a} with the agent · ${d} done`;
+  }
+
+  function isRunActive(repoName, run, serverGoing) {
+    if (serverGoing.includes(run)) return true;
+    const key = repoName + ":" + run;
+    const rec = started.get(key);
+    if (!rec) return false;
+    const at = (state && Number(state.at)) || 0;
+    // Once a board refresh finishes well after the task started and sees no lock, the run is over.
+    if ((at > rec.at && Date.now() - rec.wall > 8000) || Date.now() - rec.wall > 600000) {
+      started.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  function isActionPending(repoName, run) {
+    if (busy === run && (!repoName || busyRepo === repoName)) return true;
+    if (queued && queued.action === run && (!repoName || (queued.args && queued.args.repo) === repoName)) return true;
+    return false;
+  }
+
+  // ---- Toast (errors only; never shifts board layout) ----
+  function showToast(text) {
+    const el = $("toast");
+    clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
+    if (!text) {
+      el.classList.remove("on");
+      toastHideTimer = setTimeout(() => { el.hidden = true; }, 150);
+      return;
+    }
+    el.textContent = text;
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add("on"));
+    toastTimer = setTimeout(() => showToast(""), 8000);
+  }
+  $("toast").addEventListener("click", () => showToast(""));
+
+  // ---- Repository menu ----
+  function drawTitle(all, repo) {
+    const wrap = $("title");
+    const label = repo ? repo.name : "Factory";
+    if (all.length < 2) {
+      closeMenu(true);
+      wrap.innerHTML = `<span id=name>${esc(label)}</span>`;
+      return;
+    }
+    let btn = $("repo-btn");
+    if (!btn) {
+      wrap.innerHTML = `<button type=button class=rbtn id=repo-btn aria-haspopup=listbox aria-expanded=${menuOpen}><span id=name></span>${ICON_CARET}</button>`;
+      btn = $("repo-btn");
+    }
+    $("name").textContent = label;
+    btn.setAttribute("aria-expanded", String(menuOpen));
+    if (menuOpen) fillMenu(all, repo);
+  }
+
+  function fillMenu(all, active) {
+    const menu = $("repo-menu");
+    const names = all.map((r) => r.name);
+    menu.innerHTML = all.map((r) => {
+      const shared = names.filter((n) => n === r.name).length > 1;
+      const label = shared ? r.repo : r.name;
+      const sel = active && r.repo === active.repo;
+      const going = r.running || [];
+      const activeRun = ["build", "review", "ship"].some((run) => isRunActive(r.repo, run, going) || isActionPending(r.repo, run));
+      const spin = activeRun ? `<span class=rspin>${ICON_SPIN}</span>` : "";
+      const right = r.problem
+        ? `<span class=rbad title="${esc(r.problem)}">!</span>`
+        : `${spin}<span class=sum>${sumHTML(countsOf(r))}</span>`;
+      return `<button type=button class=ropt role=option data-repo="${esc(r.repo)}" aria-selected="${sel}"><span class=rlbl>${esc(label)}</span><span class=rright>${right}</span></button>`;
+    }).join("");
+    for (const s of menu.querySelectorAll(".rlbl")) s.classList.toggle("cut", s.scrollWidth > s.clientWidth + 1);
+  }
+
+  function openMenu(focusItem) {
+    const all = repos(), repo = current(), btn = $("repo-btn"), menu = $("repo-menu");
+    if (all.length < 2 || !btn) return;
+    tooltip.hide();
+    clearTimeout(menuHideTimer);
+    menuOpen = true;
+    btn.setAttribute("aria-expanded", "true");
+    fillMenu(all, repo);
+    menu.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const mw = menu.offsetWidth;
+    const x = Math.min(Math.max(12, r.left), Math.max(12, innerWidth - mw - 12));
+    const y = Math.round(r.bottom + 5);
+    menu.style.setProperty("--mx", Math.round(x) + "px");
+    menu.style.setProperty("--my", y + "px");
+    requestAnimationFrame(() => {
+      menu.classList.add("open");
+      if (focusItem) {
+        const cur = menu.querySelector('[aria-selected="true"]') || menu.querySelector(".ropt");
+        if (cur) cur.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function closeMenu(instant) {
+    if (!menuOpen && $("repo-menu").hidden) return;
+    menuOpen = false;
+    const btn = $("repo-btn"), menu = $("repo-menu");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    menu.classList.remove("open");
+    clearTimeout(menuHideTimer);
+    if (instant) { menu.hidden = true; return; }
+    menuHideTimer = setTimeout(() => { if (!menuOpen) menu.hidden = true; }, 120);
+  }
+
   // ---- Drawing ----
   function render() {
-    if (opened) { waiting = true; return; } // a thread being read is not swapped under the reader
+    if (opened) { waiting = true; return; }
     waiting = false;
     const all = repos(), repo = current();
-    const title = $("title"), select = $("repo");
-    $("name").textContent = repo ? repo.name : "Factory";
-    title.classList.toggle("many", all.length > 1);
-    select.hidden = all.length < 2;
-    if (all.length > 1) {
-      // A name shared by two owners is told apart by the owner.
-      const names = all.map((r) => r.name);
-      select.innerHTML = all.map((r) => {
-        const label = names.filter((n) => n === r.name).length > 1 ? r.repo : r.name;
-        return `<option value="${esc(r.repo)}">${esc(label)}${r.yours ? " · " + r.yours + " waiting" : ""}</option>`;
-      }).join("");
-      select.value = repo.repo;
+    drawTitle(all, repo);
+
+    const sumEl = $("sum");
+    if (repo && !repo.problem) {
+      const counts = countsOf(repo), tip = sumTip(repo, counts);
+      sumEl.innerHTML = sumHTML(counts);
+      sumEl.setAttribute("title", tip);
+      sumEl.setAttribute("aria-label", tip);
+      sumEl.setAttribute("tabindex", "0");
+      sumEl.hidden = false;
+    } else {
+      sumEl.hidden = true;
+      sumEl.innerHTML = "";
     }
-    $("sum").innerHTML = repo && !repo.problem ? repo.sum : "";
+
     drawTop(repo);
-    drawNote(repo);
 
     const key = repo ? repo.repo + "@" + repo.rev : "";
     if (key !== drawn) {
       drawn = key;
       $("line").innerHTML = repo && !repo.problem ? repo.line : "";
+      // Upgrade cached HTML from an older state.json before the first refresh finishes.
+      for (const idle of $("line").querySelectorAll("p.idle")) {
+        const st = idle.closest(".st");
+        if (st) st.classList.add("empty");
+        idle.remove();
+      }
       const plain = repo && !repo.problem && Array.isArray(repo.details) ? repo.details : [];
       $("details").innerHTML = plain.map((d) => d.html).join("");
-      // Packed threads come a moment after the board; until then no entry opens.
       if (repo && !repo.problem && repo.threads) {
         unpack(repo.threads).then((threads) => {
           if (drawn !== key) return;
           $("details").innerHTML = threads.map((d) => d.html).join("");
           decorate(current());
-        }, () => { if (drawn === key) say("This web view cannot unpack the threads: read them in the item files.", true); });
+        }, () => { if (drawn === key) showToast("This web view cannot unpack threads; open items on GitHub."); });
       }
     }
     drawIdle(repo);
     decorate(repo);
   }
 
-  // What the page says while it has no board to show.
   function drawIdle(repo) {
-    $("idle").textContent = repo ? "" : state && state.at
+    const box = $("idle");
+    box.classList.remove("bad");
+    if (repo && repo.problem) {
+      box.classList.add("bad");
+      box.textContent = repo.problem;
+      return;
+    }
+    if (repo) { box.innerHTML = ""; return; }
+    if (busy === "refresh") {
+      box.innerHTML = `<svg class="lspin spin" viewBox="0 0 16 16" aria-label="Loading boards"><circle cx=8 cy=8 r=5.5 stroke-opacity=.22 /><path d="M13.5 8A5.5 5.5 0 0 0 8 2.5"/></svg>`;
+      return;
+    }
+    box.textContent = state && state.at
       ? "No factory run folders under " + (state.root || "~/.factory") + ". A build, review or ship run makes them."
-      : busy === "refresh" ? "Reading the boards…" : "No board yet.";
+      : "No board yet.";
   }
 
-  // A big factory's threads arrive packed (scripts/canvas.py): JSON, zlib, base64.
   async function unpack(text) {
     const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
@@ -339,128 +668,219 @@ h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transp
     return Array.isArray(threads) ? threads : [];
   }
 
-  // GitHub · Drawn … · Refresh · Clean up
   function drawTop(repo) {
     const parts = [];
-    if (repo && repo.github_url) parts.push(`<a href="${esc(repo.github_url)}" rel="noopener">GitHub</a>`);
-    if (repo && repo.drawn) parts.push("Drawn " + esc(repo.drawn));
-    if (can("refresh")) parts.push(`<button type=button class=act data-act=refresh${busy ? " disabled" : ""}>${busy === "refresh" ? "Refreshing" : "Refresh"}</button>`);
-    if (runs("clean") && repos().length) parts.push(`<button type=button class=act data-act=clean${busy ? " disabled" : ""}>Clean up</button>`);
-    $("drawn").innerHTML = parts.join(" · ");
+    if (repo && repo.drawn) {
+      const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
+      const cls = repo.note ? "stamp stale" : "stamp";
+      parts.push(`<time class="${cls}" title="${esc(tip)}">${esc(repo.drawn)}</time>`);
+    }
+    if (can("refresh")) {
+      const spinning = busy === "refresh";
+      const otherBusy = busy && busy !== "refresh";
+      const tip = spinning ? "Refreshing…" : "Refresh";
+      parts.push(`<button type=button class=ibtn data-act=refresh aria-label="${tip}" title="${tip}"${spinning ? " aria-busy=true" : ""}${otherBusy ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_REFRESH}</button>`);
+    }
+    if (runs("clean") && repos().length) {
+      const spinning = isActionPending("", "clean");
+      const locked = busy && busy !== "refresh" && busy !== "clean";
+      const tip = spinning ? "Starting clean up…" : "Clean up leftovers";
+      parts.push(`<button type=button class=ibtn data-act=clean aria-label="Clean up" title="${tip}"${spinning ? " aria-busy=true" : ""}${locked ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_CLEAN}</button>`);
+    }
+    if (repo && repo.github_url) {
+      parts.push(`<a class=ibtn href="${esc(repo.github_url)}" rel="noopener" aria-label="Open on GitHub" title="Open on GitHub">${ICON_GH}</a>`);
+    }
+    $("drawn").innerHTML = parts.join("");
   }
 
-  function drawNote(repo) {
-    const note = $("note");
-    let text = "", bad = false;
-    if (flash) { text = flash.text; bad = flash.bad; }
-    else if (repo && repo.problem) { text = repo.problem; bad = true; }
-    else if (repo && repo.note) { text = repo.note; bad = true; }
-    else if (repo && repo.left_out) text = repo.left_out + (repo.left_out === 1 ? " thread is" : " threads are") + " left out to fit the page: read them in the item files.";
-    note.textContent = text;
-    note.classList.toggle("bad", bad);
-  }
-
-  // What the page adds to the drawn board: a tick on each ready item, and each stage's run.
+  // What the page adds to the drawn board: checkboxes on ready items, and each stage's run chip.
   function decorate(repo) {
     for (const old of document.querySelectorAll(".acts,.pick")) old.remove();
     if (!repo || repo.problem) return;
     for (const a of document.querySelectorAll(".item a.t")) {
-      const href = a.getAttribute("href") || a.dataset.href || "";
-      a.dataset.href = href;
-      // An entry whose thread was left out opens nothing.
-      if (href.startsWith("#") && document.getElementById(href.slice(1))) a.setAttribute("href", href);
-      else a.removeAttribute("href");
+      const li = a.closest(".item");
+      const href = a.dataset.href || a.getAttribute("href") || "";
+      if (href.startsWith("#")) a.dataset.href = href;
+      const targetId = a.dataset.href ? a.dataset.href.slice(1) : "";
+      if (targetId && document.getElementById(targetId)) {
+        a.setAttribute("href", "#" + targetId);
+        a.removeAttribute("target");
+        a.removeAttribute("rel");
+      } else if (repo.github_url && li && li.dataset.file) {
+        a.setAttribute("href", `${repo.github_url}/blob/factory_board/${li.dataset.file}`);
+      } else {
+        a.removeAttribute("href");
+      }
     }
+
     const mine = picks(repo.repo), going = repo.running || [];
     const ready = [...document.querySelectorAll('.item[data-folder="ready"]')].filter((li) => /^[A-Z]+\d+$/.test(li.dataset.id));
     const there = new Set(ready.map((li) => li.dataset.id));
     for (const id of [...mine]) if (!there.has(id)) mine.delete(id);
+
+    const shipping = isActionPending(repo.repo, "ship") || isRunActive(repo.repo, "ship", going);
     if (runs("ship")) {
       for (const li of ready) {
         const label = document.createElement("label");
         label.className = "pick";
-        label.innerHTML = `<input type=checkbox${mine.has(li.dataset.id) ? " checked" : ""}><span class=sr>Ship ${esc(li.dataset.id)}</span>`;
+        label.innerHTML =
+          `<input type=checkbox${mine.has(li.dataset.id) ? " checked" : ""}${shipping ? " disabled" : ""}>` +
+          `<svg class=pbox viewBox="0 0 14 14" aria-hidden=true><path pathLength=1 d="M3.1 7.3 5.8 9.9 10.9 4.3"/></svg>` +
+          `<span class=sr>Ship ${esc(li.dataset.id)}</span>`;
         const meta = li.querySelector(".meta > span");
         meta.insertBefore(label, meta.firstChild);
       }
     }
+
     const stages = document.querySelectorAll("#line > .st");
     const add = (stage, html) => {
       const st = stages[STAGE.indexOf(stage)];
       if (!st || !html) return;
-      const p = document.createElement("p");
-      p.className = "acts";
-      p.innerHTML = html;
-      st.querySelector(".head").after(p);
+      const div = document.createElement("div");
+      div.className = "acts";
+      div.innerHTML = html;
+      st.querySelector(".head").after(div);
     };
     const count = (stage) => document.querySelectorAll(`.item[data-folder="${stage}"]`).length;
-    const off = busy ? " disabled" : "";
+    const otherLocked = (run) => (busy && busy !== "refresh" && busy !== run) || (queued && queued.action !== run);
+
     for (const [stage, run] of [["new", "build"], ["review", "review"]]) {
-      if (going.includes(run)) add(stage, RUN_LABEL[run] + " running");
-      else if (runs(run) && count(stage)) add(stage, `<button type=button class=act data-act=${run}${off}>${RUN_LABEL[run]} one now</button>`);
+      const pending = isActionPending(repo.repo, run);
+      const active = pending || isRunActive(repo.repo, run, going);
+      if (active) {
+        const tip = pending ? `Starting ${run}…` : `${RUN_LABEL[run]} running`;
+        add(stage, `<button type=button class="chip running" disabled aria-busy=true title="${tip}">${ICON_SPIN}<span>${RUN_LABEL[run]}</span></button>`);
+      } else if (runs(run) && count(stage)) {
+        add(stage, `<button type=button class=chip data-act=${run}${otherLocked(run) ? " disabled" : ""}><span>${RUN_LABEL[run]}</span></button>`);
+      }
     }
-    if (going.includes("ship")) add("ready", "Ship running");
-    else if (runs("ship") && ready.length) {
-      add("ready", shipButton(mine.size));
+
+    if (shipping) {
+      const pending = isActionPending(repo.repo, "ship");
+      const n = mine.size;
+      const tip = pending ? "Starting ship…" : "Ship running";
+      add("ready", `<button type=button class="chip running go" disabled aria-busy=true title="${tip}">${ICON_SPIN}<span>Ship${n ? " " + n : ""}</span></button>`);
+    } else if (runs("ship") && ready.length) {
+      add("ready", shipControls(mine.size, ready.length, otherLocked("ship")));
     }
   }
 
-  // Ship waits for a tick: it is there from the start, so ticking moves nothing.
-  function shipButton(n) {
-    return n
-      ? `<button type=button class="act go" data-act=ship${busy ? " disabled" : ""}>Ship ${n}</button>`
-      : "<button type=button class=act disabled>Ship</button>";
-  }
-
-  function say(text, bad) {
-    clearTimeout(flashTimer);
-    flash = text ? { text, bad: !!bad } : null;
-    if (text) flashTimer = setTimeout(() => { flash = null; drawNote(current()); }, bad ? 12000 : 6000);
-    drawNote(current());
+  function shipControls(n, total, locked) {
+    const btn = n
+      ? `<button type=button class="chip go" data-act=ship${locked ? " disabled" : ""}><span>Ship ${n}</span></button>`
+      : `<button type=button class=chip disabled title="Tick items below to ship"><span>Ship</span></button>`;
+    const all = total > 1
+      ? `<button type=button class=qbtn data-act=pick-all${locked ? " disabled" : ""}>${n === total ? "Clear" : "All"}</button>`
+      : "";
+    return btn + all;
   }
 
   // ---- Actions ----
   function ask(action, args) {
-    if (busy || !can(action)) return;
+    if (!can(action)) return;
+    if (action === "refresh") {
+      if (busy) return;
+    } else if (busy === "refresh") {
+      // An automatic refresh never blocks a click: hold the action and send it as refresh returns.
+      queued = { action, args: args || {} };
+      redrawControls();
+      return;
+    } else if (busy) {
+      return;
+    }
+    sendNow(action, args || {});
+  }
+
+  function sendNow(action, args) {
     busy = action;
+    busyRepo = (args && args.repo) || "";
     clearTimeout(busyTimer);
-    // An answer that never comes must not leave the page locked.
-    busyTimer = setTimeout(() => { busy = ""; redrawControls(); }, 150000);
+    busyTimer = setTimeout(() => { busy = ""; busyRepo = ""; queued = null; redrawControls(); }, 150000);
     redrawControls();
-    post({ action, args: args || {} });
+    post({ action, args });
   }
 
   function redrawControls() {
     drawTop(current());
     drawIdle(current());
+    if (menuOpen) fillMenu(repos(), current());
     if (!opened) decorate(current());
   }
 
   function answered(message) {
     const action = message.action;
     if (action !== busy && busy) return;
+    const finishedRepo = busyRepo;
     busy = "";
+    busyRepo = "";
     clearTimeout(busyTimer);
+
     if (message.ok) {
-      if (action === "ship") { const repo = current(); if (repo) picks(repo.repo).clear(); }
-      if (action !== "refresh") say(RUN_LABEL[action] + " started in the chat.");
+      if (action === "ship" && finishedRepo) picks(finishedRepo).clear();
+      if ((action === "build" || action === "review" || action === "ship") && finishedRepo) {
+        started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now() });
+      }
     } else if (message.code === "busy") {
-      // Another of the page's actions is still going: nothing to say.
+      // Another action is still going at the Console.
     } else if (message.code !== "cancelled") {
-      say(message.error || "The action was refused (" + (message.code || "failed") + ").", true);
+      showToast(message.error || "The action was refused (" + (message.code || "failed") + ").");
+    }
+
+    if (queued) {
+      const next = queued;
+      queued = null;
+      sendNow(next.action, next.args);
+      return;
     }
     redrawControls();
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("button.act");
-    if (!button) return;
+    const rbtn = event.target.closest("#repo-btn");
+    if (rbtn) { menuOpen ? closeMenu() : openMenu(event.detail === 0); return; }
+
+    const ropt = event.target.closest(".ropt");
+    if (ropt) {
+      const next = ropt.dataset.repo;
+      closeMenu();
+      const trigger = $("repo-btn");
+      if (trigger) trigger.focus({ preventScroll: true });
+      if (next && next !== chosen) {
+        chosen = next;
+        post({ type: "ui_state", value: { repo: chosen } });
+        render();
+        scrollTo(0, 0);
+      }
+      return;
+    }
+
+    if (menuOpen && !event.target.closest("#repo-menu")) closeMenu();
+
+    const qbtn = event.target.closest("button.qbtn[data-act='pick-all']");
+    if (qbtn) {
+      const repo = current();
+      if (!repo) return;
+      const boxes = [...document.querySelectorAll('.item[data-folder="ready"] .pick input:not(:disabled)')];
+      const mine = picks(repo.repo);
+      const selectAll = mine.size < boxes.length;
+      for (const box of boxes) {
+        const id = box.closest(".item").dataset.id;
+        box.checked = selectAll;
+        selectAll ? mine.add(id) : mine.delete(id);
+      }
+      const acts = qbtn.closest(".acts");
+      if (acts) acts.innerHTML = shipControls(mine.size, boxes.length, false);
+      return;
+    }
+
+    const button = event.target.closest("button[data-act]");
+    if (!button || button.dataset.act === "pick-all") return;
+    tooltip.hide();
     const repo = current(), action = button.dataset.act;
     if (action === "refresh") ask("refresh", {});
     else if (action === "clean") ask("clean", {});
     else if (!repo) return;
     else if (action === "ship") {
-      // In the board's own order, so the question lists them as the page does.
       const items = [...document.querySelectorAll('.item[data-folder="ready"]')].map((li) => li.dataset.id).filter((id) => picks(repo.repo).has(id));
       if (items.length) ask("ship", { repo: repo.repo, items });
     } else ask(action, { repo: repo.repo });
@@ -468,39 +888,51 @@ h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transp
 
   document.addEventListener("change", (event) => {
     const box = event.target.closest(".pick input");
-    if (box) {
-      const repo = current(), id = box.closest(".item").dataset.id;
-      if (!repo) return;
-      box.checked ? picks(repo.repo).add(id) : picks(repo.repo).delete(id);
-      // Only the run under the stage changes; the boxes stay, so focus does too.
-      const acts = box.closest(".st").querySelector(".acts"), n = picks(repo.repo).size;
-      if (acts) acts.innerHTML = shipButton(n);
-      return;
-    }
-    if (event.target === $("repo")) {
-      chosen = $("repo").value;
-      post({ type: "ui_state", value: { repo: chosen } });
-      say("");
-      render();
-      scrollTo(0, 0);
-    }
+    if (!box) return;
+    const repo = current(), id = box.closest(".item").dataset.id;
+    if (!repo) return;
+    box.checked ? picks(repo.repo).add(id) : picks(repo.repo).delete(id);
+    const st = box.closest(".st"), acts = st && st.querySelector(".acts");
+    const total = st ? st.querySelectorAll(".pick input").length : 0;
+    if (acts) acts.innerHTML = shipControls(picks(repo.repo).size, total, false);
+  });
+
+  // Keyboard navigation in the repository menu.
+  $("repo-menu").addEventListener("keydown", (event) => {
+    const opts = [...$("repo-menu").querySelectorAll(".ropt")];
+    if (!opts.length) return;
+    const idx = opts.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") { event.preventDefault(); opts[(idx + 1) % opts.length].focus(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); opts[(idx - 1 + opts.length) % opts.length].focus(); }
+    else if (event.key === "Home") { event.preventDefault(); opts[0].focus(); }
+    else if (event.key === "End") { event.preventDefault(); opts[opts.length - 1].focus(); }
+    else if (event.key === "Tab") { closeMenu(); }
   });
 
   // ---- Threads ----
   function open(id, from) {
     const el = document.getElementById(id);
     if (!el || !el.classList.contains("detail")) return;
+    closeMenu(true);
+    tooltip.hide();
     opener = from || null;
     opened = el;
     el.classList.add("open");
     const drawer = el.querySelector(".drawer");
     drawer.scrollTop = 0;
+    drawer.classList.remove("scrolled");
+    if (!drawer.dataset.scrollWired) {
+      drawer.dataset.scrollWired = "1";
+      drawer.addEventListener("scroll", () => drawer.classList.toggle("scrolled", drawer.scrollTop > 2), { passive: true });
+    }
     if (drawer.classList.contains("has-toc") && !drawer.dataset.wired) { drawer.dataset.wired = "1"; index(drawer); }
-    el.querySelector(".close").focus({ preventScroll: true });
+    drawer.setAttribute("tabindex", "-1");
+    drawer.focus({ preventScroll: true });
   }
 
   function close() {
     if (!opened) return;
+    tooltip.hide();
     opened.classList.remove("open");
     opened = null;
     if (waiting) render();
@@ -513,21 +945,46 @@ h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transp
     if (!a) return;
     const href = a.getAttribute("href") || "";
     if (href.startsWith("#")) {
-      // The page has no address of its own: nothing navigates, threads open and close by class.
       event.preventDefault();
       if (a.matches(".item a.t")) open(href.slice(1), a);
       else if (a.matches(".shade,.close")) close();
     } else if (/^https:\/\//.test(href)) {
-      a.target = "_blank"; // a link leaves the page where it is
+      a.target = "_blank";
       a.rel = "noopener";
     } else {
       event.preventDefault();
     }
   });
-  addEventListener("keydown", (event) => { if (event.key === "Escape" && opened) close(); });
 
-  // The section index of a long thread, as on the web board: the current section is the last one
-  // whose top has passed under the bar; a clicked one stays marked until the reader scrolls.
+  addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" && document.activeElement === $("repo-btn")) {
+      event.preventDefault();
+      menuOpen ? ($("repo-menu").querySelector('[aria-selected="true"]') || $("repo-menu").querySelector(".ropt"))?.focus() : openMenu(true);
+      return;
+    }
+    if (menuOpen && (event.key === "ArrowDown" || event.key === "ArrowUp") && !$("repo-menu").contains(document.activeElement)) {
+      event.preventDefault();
+      const cur = $("repo-menu").querySelector('[aria-selected="true"]') || $("repo-menu").querySelector(".ropt");
+      if (cur) cur.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === "Escape") {
+      if (menuOpen) {
+        event.preventDefault();
+        closeMenu();
+        const btn = $("repo-btn");
+        if (btn) btn.focus({ preventScroll: true });
+      } else if (opened) {
+        event.preventDefault();
+        close();
+      } else if (!$("toast").hidden) {
+        showToast("");
+      }
+    }
+  });
+  addEventListener("resize", () => { if (menuOpen) closeMenu(true); }, { passive: true });
+
+  // The section index of a long thread, as on the web board.
   function index(d) {
     const nav = d.querySelector(".toc"), links = [...nav.querySelectorAll("a")], secs = links.map((a) => document.getElementById(a.dataset.sec));
     if (!secs.length || secs.some((s) => !s)) return;
@@ -583,16 +1040,16 @@ h1.many:focus-within{outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transp
     if (window.nsh && typeof window.nsh.postMessage === "function") window.nsh.postMessage(JSON.stringify(message));
   }
 
-  // The boards are read again when the page opens on an old state, and every few minutes while
-  // it is looked at: a refresh is a git fetch, with no model in it.
-  const STALE = 120, EVERY = 300000;
+  // Keep the page current on open, on focus/visibility return, and every few minutes while shown.
+  const STALE = 120, EVERY = 180000;
   function refreshIfOld() {
     if (!can("refresh") || busy || document.visibilityState !== "visible") return;
-    const at = state && Number(state.at) || 0;
+    const at = (state && Number(state.at)) || 0;
     if (Date.now() / 1000 - at > STALE) ask("refresh", {});
   }
   setInterval(refreshIfOld, EVERY);
   document.addEventListener("visibilitychange", refreshIfOld);
+  addEventListener("focus", refreshIfOld);
 
   addEventListener("message", (event) => {
     let message = event.data;
