@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """The board page of the factory's Mister Morph plugin.
 
-    canvas.py refresh   read every repository's board and write the page's state
-    canvas.py page      copy board.py's styles into canvas/index.html
+    canvas.py refresh                  read every repository's board and write the page's state
+    canvas.py status                   update active runs in state.json from local locks (no network)
+    canvas.py observe                  bind the caller's session to a freshly touched local run
+    canvas.py mark REPO RUN [ID...]    record which item(s) and session an active run works on
+    canvas.py page                     copy board.py's styles into canvas/index.html
 
 The page (canvas/index.html) shows the file state.json in the plugin's data folder
 ($MORPH_PLUGIN_DATA). `refresh` writes it: for each repository with run folders under
@@ -30,14 +33,35 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
 
 STATE = "state.json"
+RUNS_FILE = "runs.json"
 # The Console reads a state of at most 256 KB; threads are left out to stay under this.
 BUDGET = 236 * 1024
 RUNS = ("build", "review", "ship")
 LOCK_FRESH = 600  # a run touches its lock at each step; one older than this is abandoned
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
+ITEM_ID = re.compile(r"^(?:[A-Z]+\d+|\d{4})$")
+BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
+REVIEW_DIR = re.compile(r"^review-([A-Z]+\d+|\d{4})$")
 # git asks gh for the token, for this command only, as the skill's own runs do.
 CREDENTIALS = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 MARK = ("/* board.py:CSS */", "/* end board.py:CSS */")
+
+
+def plugin_data():
+    data = os.environ.get("MORPH_PLUGIN_DATA") or os.environ.get("FACTORY_BOARD_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not data:
+        sys.exit("canvas.py: MORPH_PLUGIN_DATA is not set; this runs as the factory plugin of Mister Morph")
+    return data
+
+
+def factory_root():
+    return os.path.expanduser(os.environ.get("FACTORY_ROOT") or "~/.factory")
+
+
+def current_session():
+    """The host's opaque session identifier, kept as given without inspecting its format."""
+    raw = (os.environ.get("MISTERMORPH_SESSION_ID") or "").strip()
+    return raw if raw and len(raw) <= 160 and not re.search(r"[\s\x00-\x1f\x7f]", raw) else ""
 
 
 def run(args, timeout=60):
@@ -115,20 +139,134 @@ def fetch(root, data, repo):
     return clone, "", stale
 
 
-def running(root, repo):
-    now = time.time()
-    out = []
-    for r in RUNS:
+def normalize_item_id(token, prefix="FT"):
+    if len(token) == 4 and token.isdigit() and prefix:
+        return f"{prefix}{int(token)}"
+    return token
+
+
+def extract_item_id(kind, dirname, prefix="FT"):
+    if kind == "build":
+        m = BUILD_DIR.match(dirname)
+        return normalize_item_id(m.group(1), prefix) if m else ""
+    if kind == "review":
+        m = REVIEW_DIR.match(dirname)
+        return normalize_item_id(m.group(1), prefix) if m else ""
+    return ""
+
+
+def recent_activity(path, now, check_sub=False):
+    latest = 0.0
+    for p in (path, os.path.join(path, "factory") if check_sub else "", os.path.join(path, ".git")):
+        if not p:
+            continue
         try:
-            if now - os.stat(os.path.join(root, repo, r, "lock")).st_mtime < LOCK_FRESH:
-                out.append(r)
+            latest = max(latest, os.stat(p).st_mtime)
         except OSError:
             pass
-    return out
+    sub = os.path.join(path, "factory") if check_sub else path
+    try:
+        for ent in os.scandir(sub):
+            try:
+                latest = max(latest, ent.stat().st_mtime)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return latest, bool(latest and -60 <= now - latest < LOCK_FRESH)
 
 
-def draw(root, repo, clone, problem, stale):
-    entry = {"repo": repo, "name": repo.split("/", 1)[1], "running": running(root, repo)}
+def detect_run_items(run_dir, kind, now, prefix="FT"):
+    """Find which item(s) an active build or review directory is working on."""
+    if kind not in ("build", "review"):
+        return []
+    for base, check_sub in ((os.path.join(run_dir, "tmp"), True), (run_dir, False)):
+        found = []
+        all_candidates = []
+        try:
+            entries = list(os.scandir(base))
+        except OSError:
+            continue
+        for ent in entries:
+            if not ent.is_dir():
+                continue
+            item_id = extract_item_id(kind, ent.name, prefix)
+            if not item_id:
+                continue
+            all_candidates.append(item_id)
+            ts, fresh = recent_activity(ent.path, now, check_sub=check_sub)
+            if fresh:
+                found.append((ts, item_id))
+        if found:
+            found.sort(reverse=True)
+            return list(dict.fromkeys(item for _, item in found))
+        if not check_sub and kind == "review" and len(all_candidates) == 1:
+            return all_candidates
+    return []
+
+
+def load_runs(data):
+    try:
+        with open(os.path.join(data, RUNS_FILE), encoding="utf-8") as f:
+            obj = json.load(f)
+            return obj if isinstance(obj, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_runs(data, runs):
+    fd, tmp = tempfile.mkstemp(dir=data, prefix=".runs-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(runs, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, os.path.join(data, RUNS_FILE))
+
+
+def active_runs(root, repo, runs=None, prefix="FT"):
+    """Return (running_kinds, active_entries) for fresh locks under root/repo."""
+    now = time.time()
+    kinds, active = [], []
+    runs = runs or {}
+    for r in RUNS:
+        run_dir = os.path.join(root, repo, r)
+        try:
+            mtime = os.stat(os.path.join(run_dir, "lock")).st_mtime
+        except OSError:
+            continue
+        if not (-60 <= now - mtime < LOCK_FRESH):
+            continue
+        kinds.append(r)
+        rec = runs.get(f"{repo}:{r}")
+        rec = rec if isinstance(rec, dict) and rec.get("at", 0) >= mtime - LOCK_FRESH else {}
+        items = [normalize_item_id(str(x), prefix) for x in rec.get("items", []) if ITEM_ID.match(str(x))]
+        if not items:
+            items = detect_run_items(run_dir, r, now, prefix)
+        session = str(rec.get("session") or "").strip()
+        since = int(rec.get("at") or mtime)
+        item_entry = {"run": r, "items": items, "since": since}
+        if session:
+            item_entry["session"] = session
+        active.append(item_entry)
+    return kinds, active
+
+
+def prune_runs(root, runs):
+    now = time.time()
+    kept = {}
+    for key, val in runs.items():
+        repo, sep, kind = key.partition(":")
+        if not sep or kind not in RUNS or not NAME.match(repo):
+            continue
+        try:
+            if -60 <= now - os.stat(os.path.join(root, repo, kind, "lock")).st_mtime < LOCK_FRESH:
+                kept[key] = val
+        except OSError:
+            pass
+    return kept
+
+
+def draw(root, repo, clone, problem, stale, runs=None):
+    kinds, active = active_runs(root, repo, runs)
+    entry = {"repo": repo, "name": repo.split("/", 1)[1], "running": kinds, "active": active}
     if not problem and not os.path.isfile(os.path.join(clone, ".factory", "factory.toml")):
         problem = "The board has no .factory/factory.toml."
     if problem:
@@ -141,7 +279,11 @@ def draw(root, repo, clone, problem, stale):
     except (SystemExit, Exception) as err:  # a board that does not read must not hide the others
         entry["problem"] = f"The board does not read: {err}"[:300]
         return entry
+    prefix = cfg.get("prefix", "FT")
+    if prefix != "FT":
+        entry["running"], entry["active"] = active_runs(root, repo, runs, prefix)
     parts["name"] = entry["name"]  # the clone's own folder is not the repository's name
+    entry["prefix"] = prefix
     entry.update(parts)
     if stale:
         entry["note"] = stale
@@ -190,18 +332,25 @@ def fit(state):
     pack(low)
 
 
+def write_state(data, state):
+    fd, tmp = tempfile.mkstemp(dir=data, prefix=".state-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, os.path.join(data, STATE))
+
+
 def refresh():
-    data = os.environ.get("MORPH_PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
-    if not data:
-        sys.exit("canvas.py: MORPH_PLUGIN_DATA is not set; this runs as the factory plugin of Mister Morph")
-    root = os.path.expanduser(os.environ.get("FACTORY_ROOT") or "~/.factory")
+    data = plugin_data()
+    root = factory_root()
     os.makedirs(os.path.join(data, "boards"), exist_ok=True)
     with open(os.path.join(data, "boards", ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one refresh at a time: they share the clones
+        runs = prune_runs(root, load_runs(data))
+        save_runs(data, runs)
         repos = repositories(root, data)
         with ThreadPoolExecutor(max_workers=6) as pool:
             fetched = list(pool.map(lambda r: fetch(root, data, r), repos))
-        entries = [draw(root, r, *f) for r, f in zip(repos, fetched)]
+        entries = [draw(root, r, *f, runs=runs) for r, f in zip(repos, fetched)]
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
         state = {"version": 1, "at": int(time.time()), "root": root.replace(os.path.expanduser("~"), "~", 1), "repos": entries}
@@ -209,15 +358,114 @@ def refresh():
         for e in entries:
             body = json.dumps([e.get("line"), e.get("details"), e.get("threads"), e.get("problem")], ensure_ascii=False)
             e["rev"] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
-        fd, tmp = tempfile.mkstemp(dir=data, prefix=".state-")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp, os.path.join(data, STATE))
+        write_state(data, state)
     if not entries:
         print(f"No factory run folders under {state['root']}.")
     for e in entries:
         text = e.get("problem") or e.get("sum_tip") or re.sub(r"<[^>]+>", "", e["sum"])
         print(f"{e['repo']}: {text}")
+
+
+def sync_status_locked(root, data, runs):
+    path = os.path.join(data, STATE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
+        return False
+    changed = False
+    for entry in state["repos"]:
+        repo = entry.get("repo", "")
+        if not NAME.match(repo):
+            continue
+        kinds, active = active_runs(root, repo, runs, entry.get("prefix") or "FT")
+        if entry.get("running") != kinds or entry.get("active") != active:
+            entry["running"] = kinds
+            entry["active"] = active
+            changed = True
+    if changed:
+        write_state(data, state)
+    return changed
+
+
+def status():
+    """Update active runs in state.json from local locks and worktrees without touching GitHub."""
+    data = plugin_data()
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old = load_runs(data)
+        runs = prune_runs(root, old)
+        if runs != old:
+            save_runs(data, runs)
+        sync_status_locked(root, data, runs)
+
+
+def observe():
+    """Bind the caller's opaque session to a newly touched local run lock, if any."""
+    root = factory_root()
+    if not os.path.isdir(root):
+        return
+    data = plugin_data()
+    if not os.path.isfile(os.path.join(data, STATE)):
+        return
+    session = current_session()
+    now = time.time()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(os.path.join(data, STATE), encoding="utf-8") as f:
+                state_repos = [e.get("repo", "") for e in (json.load(f).get("repos") or []) if isinstance(e, dict)]
+        except (OSError, ValueError):
+            state_repos = []
+        known = [r for r in dict.fromkeys(state_repos + repositories(root, data)) if NAME.match(r)]
+        old = load_runs(data)
+        runs = prune_runs(root, old)
+        dirty = runs != old
+        if session:
+            for repo in known:
+                for kind in RUNS:
+                    key = f"{repo}:{kind}"
+                    try:
+                        mtime = os.stat(os.path.join(root, repo, kind, "lock")).st_mtime
+                    except OSError:
+                        continue
+                    # Only claim a lock touched just now that has no session bound yet.
+                    if -5 <= now - mtime < 45 and not (runs.get(key) or {}).get("session"):
+                        rec = dict(runs.get(key) or {})
+                        rec.setdefault("items", [])
+                        rec["session"] = session
+                        rec["at"] = int(mtime)
+                        runs[key] = rec
+                        dirty = True
+        if dirty:
+            save_runs(data, runs)
+        sync_status_locked(root, data, runs)
+
+
+def mark(argv):
+    """Record the item(s) and opaque session an active run is working on, then patch state.json."""
+    if len(argv) < 2 or not NAME.match(argv[0]) or argv[1] not in RUNS:
+        sys.exit("usage: canvas.py mark OWNER/REPO build|review|ship [ID...]")
+    repo, kind = argv[0], argv[1]
+    ids = [x.strip() for x in argv[2:] if ITEM_ID.match(x.strip())]
+    data = plugin_data()
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        runs = prune_runs(root, load_runs(data))
+        rec = {"items": list(dict.fromkeys(ids)), "at": int(time.time())}
+        session = current_session()
+        if session:
+            rec["session"] = session
+        runs[f"{repo}:{kind}"] = rec
+        save_runs(data, runs)
+        sync_status_locked(root, data, runs)
 
 
 def page():
@@ -239,6 +487,12 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     if what == "refresh":
         refresh()
+    elif what == "status":
+        status()
+    elif what == "observe":
+        observe()
+    elif what == "mark":
+        mark(sys.argv[2:])
     elif what == "page":
         page()
     else:

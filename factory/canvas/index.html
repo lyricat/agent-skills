@@ -83,9 +83,9 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
 .item:has(a.t:focus-visible){outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
 /* Calm hover: the tint comes in after a beat and leaves at once, so a sweep flashes nothing. */
 @media (hover:hover){.item:hover{background:var(--tint);transition:background-color .14s ease-out 60ms}}
-.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
-.meta>span{display:inline-flex;align-items:center;min-width:0}
-.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em}
+.meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta>span{display:inline-flex;align-items:center;min-width:0;white-space:nowrap}
+.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em;white-space:nowrap}
 .t{font-size:.92rem;font-weight:500;line-height:1.36;text-wrap:pretty;overflow-wrap:anywhere}
 .st.side .t{font-weight:400;color:var(--ink-2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -280,11 +280,28 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
 @media (hover:hover){.chip.go:not(:disabled):hover{border-color:color-mix(in srgb,var(--gate) 55%,var(--rule));background:color-mix(in srgb,var(--gate) 11%,var(--plate));color:var(--gate)}}
 .chip.go:where(:active,.is-pressed):not(:disabled){background:color-mix(in srgb,var(--gate) 16%,var(--plate))}
 .chip.running{color:var(--work);border-color:color-mix(in srgb,var(--work) 28%,var(--rule-soft));background:color-mix(in srgb,var(--work) 5%,var(--plate));cursor:default}
-.chip.running.go{color:var(--gate);border-color:color-mix(in srgb,var(--gate) 32%,var(--rule-soft));background:color-mix(in srgb,var(--gate) 6%,var(--plate))}
+.chip.running.go,.chip.running.wait{color:var(--gate);border-color:color-mix(in srgb,var(--gate) 34%,var(--rule-soft));background:color-mix(in srgb,var(--gate) 6%,var(--plate))}
+.chip.running[data-session]{cursor:pointer}
+@media (hover:hover){.chip.running[data-session]:hover{border-color:color-mix(in srgb,var(--work) 48%,var(--rule));background:color-mix(in srgb,var(--work) 9%,var(--plate))}.chip.running:is(.go,.wait)[data-session]:hover{border-color:color-mix(in srgb,var(--gate) 52%,var(--rule));background:color-mix(in srgb,var(--gate) 11%,var(--plate))}}
 .qbtn{display:inline-flex;align-items:center;height:var(--ctl-sm);padding:0 7px;border:0;border-radius:5px;background:transparent;font:400 .75rem/1 var(--sans);color:var(--ink-3);cursor:pointer;transition:transform .16s cubic-bezier(.2,0,0,1),background-color 0s,color .12s}
 @media (hover:hover){.qbtn:not(:disabled):hover{background:var(--tint);color:var(--ink);transition:transform .16s cubic-bezier(.2,0,0,1),background-color .12s ease 50ms,color .12s}}
 .qbtn:where(:active,.is-pressed):not(:disabled){transform:scale(.96);background:var(--press);transition-duration:40ms}
 .qbtn:disabled{opacity:.45;cursor:default}
+
+/* Active per-item card state: inset hairline shifts 0px of layout, compositor-only spin/pulse. */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.32}}
+.pdot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.5s ease-in-out infinite}
+.item.is-work{background:color-mix(in srgb,var(--work) 4.2%,var(--plate));box-shadow:inset 0 0 0 var(--hair) color-mix(in srgb,var(--work) 22%,var(--rule-soft))}
+.item.is-ship,.item.is-wait{background:color-mix(in srgb,var(--gate) 4.8%,var(--plate));box-shadow:inset 0 0 0 var(--hair) color-mix(in srgb,var(--gate) 26%,var(--rule-soft))}
+@media (hover:hover){.item.is-work:hover{background:color-mix(in srgb,var(--work) 7%,var(--plate))}.item:is(.is-ship,.is-wait):hover{background:color-mix(in srgb,var(--gate) 8%,var(--plate))}}
+.mright{display:inline-flex;align-items:center;gap:7px;flex:none}
+.live{position:relative;z-index:1;display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 6px;margin:-2px 0;border:0;border-radius:4px;background:color-mix(in srgb,var(--work) 9%,transparent);font:500 .71rem/1 var(--sans);color:var(--work);white-space:nowrap}
+.live svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;pointer-events:none}
+.live.ship,.live.wait{color:var(--gate);background:color-mix(in srgb,var(--gate) 10%,transparent)}
+button.live{cursor:pointer;transition:transform .14s cubic-bezier(.2,0,0,1),background-color .12s}
+@media (hover:hover){button.live:hover{background:color-mix(in srgb,var(--work) 15%,transparent)}button.live:is(.ship,.wait):hover{background:color-mix(in srgb,var(--gate) 16%,transparent)}}
+button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:40ms}
+.bar>span{display:inline-flex;align-items:center;gap:8px;min-width:0}
 
 /* Ready item checkbox: sits above the card's stretched link without overlapping the ID button. */
 .pick{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;padding:5px;margin:-5px 2px -5px -5px;cursor:pointer;border-radius:5px}
@@ -445,19 +462,25 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
   let waiting = false;      // a newer state came while a thread was open
   let busy = "";            // the action in flight at the Console
   let busyRepo = "";        // the repository busy was asked for
+  let busyArgs = null;      // the arguments busy was asked with
   let busyTimer = 0;
-  let queued = null;        // {action, args} clicked while an automatic refresh was in flight
+  let queued = null;        // {action, args} clicked while a background refresh/status was in flight
   let menuOpen = false;
   let menuHideTimer = 0;
   let toastTimer = 0;
   let toastHideTimer = 0;
   let opened = null;        // the open thread
   let opener = null;        // the entry that opened it
+  let liveSessions = {};    // opaque session -> "running" | "waiting", pushed by the host
+  let sessionsAnswered = false;
+  let watchedKey = "";
   const picked = new Map(); // repo -> Set of ready item IDs ticked
-  const started = new Map(); // "repo:run" -> {at, wall} for chat tasks started from this page
+  const started = new Map(); // "repo:run" -> {at, wall, session, items} for tasks started here
 
   const RUN_LABEL = { build: "Build", review: "Review", ship: "Ship", clean: "Clean" };
+  const RUN_ING = { build: "Building", review: "Reviewing", ship: "Shipping" };
   const STAGE = ["backlog", "new", "review", "ready", "done"];
+  const isBg = (name) => name === "refresh" || name === "status";
 
   const can = (name) => actions.includes(name);
   const runs = (name) => chat && can(name);
@@ -488,18 +511,91 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
     return `${y} at your gates · ${a} with the agent · ${d} done`;
   }
 
-  function isRunActive(repoName, run, serverGoing) {
-    if (serverGoing.includes(run)) return true;
-    const key = repoName + ":" + run;
-    const rec = started.get(key);
-    if (!rec) return false;
-    const at = (state && Number(state.at)) || 0;
-    // Once a board refresh finishes well after the task started and sees no lock, the run is over.
-    if ((at > rec.at && Date.now() - rec.wall > 8000) || Date.now() - rec.wall > 600000) {
-      started.delete(key);
-      return false;
+  function syncWatch() {
+    const keys = new Set();
+    for (const r of repos()) {
+      for (const a of (Array.isArray(r.active) ? r.active : [])) {
+        if (a && typeof a.session === "string" && a.session) keys.add(a.session);
+      }
     }
-    return true;
+    for (const rec of started.values()) {
+      if (rec && rec.session) keys.add(rec.session);
+    }
+    const list = [...keys].slice(0, 32);
+    const sig = list.slice().sort().join("\n");
+    if (sig === watchedKey) return;
+    watchedKey = sig;
+    post({ type: "watch", sessions: list });
+  }
+
+  // Active runs of a repository, reconciled against live session states when bound to a session.
+  function liveRunsOf(repo) {
+    const byRun = new Map();
+    const byItem = new Map();
+    if (!repo) return { byRun, byItem };
+    const nowSec = Date.now() / 1000;
+    const raw = Array.isArray(repo.active)
+      ? repo.active
+      : (repo.running || []).map((run) => ({ run, items: [], since: 0 }));
+
+    for (const a of raw) {
+      if (!a || !RUN_ING[a.run]) continue;
+      const session = typeof a.session === "string" ? a.session : "";
+      let mode = "running";
+      if (session) {
+        const st = liveSessions[session];
+        if (st === "waiting") mode = "waiting";
+        else if (st === "running") mode = "running";
+        else if (sessionsAnswered && nowSec - (Number(a.since) || 0) > 8) continue; // session ended
+      }
+      const items = Array.isArray(a.items) ? a.items.map(String) : [];
+      byRun.set(a.run, { run: a.run, items, session, mode });
+    }
+
+    const at = (state && Number(state.at)) || 0;
+    for (const run of ["build", "review", "ship"]) {
+      const key = repo.repo + ":" + run;
+      const rec = started.get(key);
+      if (!rec) continue;
+      const ageMs = Date.now() - rec.wall;
+      const sessionStopped = rec.session && sessionsAnswered && ageMs > 8000 && !liveSessions[rec.session];
+      const boardMovedOn = at > rec.at && ageMs > 8000 && !byRun.has(run);
+      if (sessionStopped || boardMovedOn || ageMs > 600000) {
+        started.delete(key);
+        continue;
+      }
+      if (!byRun.has(run)) {
+        const mode = rec.session && liveSessions[rec.session] === "waiting" ? "waiting" : "running";
+        byRun.set(run, { run, items: rec.items || [], session: rec.session || "", mode });
+      } else {
+        const cur = byRun.get(run);
+        if (!cur.session && rec.session) {
+          cur.session = rec.session;
+          if (liveSessions[rec.session] === "waiting") cur.mode = "waiting";
+        }
+        if (!cur.items.length && rec.items && rec.items.length) cur.items = rec.items;
+      }
+    }
+
+    for (const info of byRun.values()) {
+      for (const id of info.items) {
+        if (!byItem.has(id)) byItem.set(id, info);
+      }
+    }
+    return { byRun, byItem };
+  }
+
+  function liveBadgeHTML(info) {
+    const waiting = info.mode === "waiting";
+    const cls = waiting ? "live wait" : info.run === "ship" ? "live ship" : "live";
+    const mark = waiting ? "<span class=pdot aria-hidden=true></span>" : ICON_SPIN;
+    const label = waiting ? "Waiting" : RUN_ING[info.run];
+    if (info.session && chat) {
+      const tip = (waiting ? "Waiting for you" : `${label} now`) + " · open conversation";
+      return `<button type=button class="${cls}" data-session="${esc(info.session)}" title="${esc(tip)}">${mark}<span>${label}</span></button>`;
+    }
+    const tip = waiting ? "Waiting for you" : `${label} now`;
+    return `<span class="${cls}" title="${esc(tip)}">${mark}<span>${label}</span></span>`;
   }
 
   function isActionPending(repoName, run) {
@@ -551,9 +647,12 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
       const shared = names.filter((n) => n === r.name).length > 1;
       const label = shared ? r.repo : r.name;
       const sel = active && r.repo === active.repo;
-      const going = r.running || [];
-      const activeRun = ["build", "review", "ship"].some((run) => isRunActive(r.repo, run, going) || isActionPending(r.repo, run));
-      const spin = activeRun ? `<span class=rspin>${ICON_SPIN}</span>` : "";
+      const live = liveRunsOf(r);
+      const anyWait = [...live.byRun.values()].some((x) => x.mode === "waiting");
+      const activeRun = live.byRun.size > 0 || ["build", "review", "ship"].some((run) => isActionPending(r.repo, run));
+      const spin = anyWait
+        ? `<span class=rspin style="color:var(--gate)"><span class=pdot></span></span>`
+        : activeRun ? `<span class=rspin>${ICON_SPIN}</span>` : "";
       const right = r.problem
         ? `<span class=rbad title="${esc(r.problem)}">!</span>`
         : `${spin}<span class=sum>${sumHTML(countsOf(r))}</span>`;
@@ -639,6 +738,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
         }, () => { if (drawn === key) showToast("This web view cannot unpack threads; open items on GitHub."); });
       }
     }
+    syncWatch();
     drawIdle(repo);
     decorate(repo);
   }
@@ -677,13 +777,13 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
     }
     if (can("refresh")) {
       const spinning = busy === "refresh";
-      const otherBusy = busy && busy !== "refresh";
+      const otherBusy = busy && !isBg(busy);
       const tip = spinning ? "Refreshing…" : "Refresh";
       parts.push(`<button type=button class=ibtn data-act=refresh aria-label="${tip}" title="${tip}"${spinning ? " aria-busy=true" : ""}${otherBusy ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_REFRESH}</button>`);
     }
     if (runs("clean") && repos().length) {
       const spinning = isActionPending("", "clean");
-      const locked = busy && busy !== "refresh" && busy !== "clean";
+      const locked = busy && !isBg(busy) && busy !== "clean";
       const tip = spinning ? "Starting clean up…" : "Clean up leftovers";
       parts.push(`<button type=button class=ibtn data-act=clean aria-label="Clean up" title="${tip}"${spinning ? " aria-busy=true" : ""}${locked ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_CLEAN}</button>`);
     }
@@ -693,9 +793,16 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
     $("drawn").innerHTML = parts.join("");
   }
 
-  // What the page adds to the drawn board: checkboxes on ready items, and each stage's run chip.
+  // What the page adds to the drawn board: per-item live states, checkboxes on ready items, and stage chips.
   function decorate(repo) {
-    for (const old of document.querySelectorAll(".acts,.pick")) old.remove();
+    for (const old of document.querySelectorAll(".acts,.pick,.live")) old.remove();
+    for (const li of document.querySelectorAll(".item.is-work,.item.is-ship,.item.is-wait")) {
+      li.classList.remove("is-work", "is-ship", "is-wait");
+    }
+    for (const mr of document.querySelectorAll(".mright")) {
+      const tm = mr.querySelector("time");
+      if (tm) mr.replaceWith(tm);
+    }
     if (!repo || repo.problem) return;
     for (const a of document.querySelectorAll(".item a.t")) {
       const li = a.closest(".item");
@@ -713,12 +820,33 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
       }
     }
 
-    const mine = picks(repo.repo), going = repo.running || [];
+    const live = liveRunsOf(repo);
+    for (const li of document.querySelectorAll(".item[data-id]")) {
+      const id = li.dataset.id;
+      const info = live.byItem.get(id);
+      if (!info) continue;
+      li.classList.add(info.mode === "waiting" ? "is-wait" : info.run === "ship" ? "is-ship" : "is-work");
+      const tm = li.querySelector(".meta > time");
+      if (tm) {
+        const wrap = document.createElement("span");
+        wrap.className = "mright";
+        tm.replaceWith(wrap);
+        wrap.insertAdjacentHTML("beforeend", liveBadgeHTML(info));
+        wrap.append(tm);
+      }
+      const link = li.querySelector("a.t[href^='#']");
+      const detail = link && document.getElementById(link.getAttribute("href").slice(1));
+      const barSpan = detail && detail.querySelector(".bar > span");
+      if (barSpan) barSpan.insertAdjacentHTML("beforeend", liveBadgeHTML(info));
+    }
+
+    const mine = picks(repo.repo);
     const ready = [...document.querySelectorAll('.item[data-folder="ready"]')].filter((li) => /^[A-Z]+\d+$/.test(li.dataset.id));
     const there = new Set(ready.map((li) => li.dataset.id));
     for (const id of [...mine]) if (!there.has(id)) mine.delete(id);
 
-    const shipping = isActionPending(repo.repo, "ship") || isRunActive(repo.repo, "ship", going);
+    const shipLive = live.byRun.get("ship");
+    const shipping = isActionPending(repo.repo, "ship") || Boolean(shipLive);
     if (runs("ship")) {
       for (const li of ready) {
         const label = document.createElement("label");
@@ -742,14 +870,31 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
       st.querySelector(".head").after(div);
     };
     const count = (stage) => document.querySelectorAll(`.item[data-folder="${stage}"]`).length;
-    const otherLocked = (run) => (busy && busy !== "refresh" && busy !== run) || (queued && queued.action !== run);
+    const otherLocked = (run) => (busy && !isBg(busy) && busy !== run) || (queued && queued.action !== run);
+
+    const cardShown = (stage, info) =>
+      Boolean(info && Array.isArray(info.items) && info.items.some((id) => document.querySelector(`.item[data-folder="${stage}"][data-id="${CSS.escape(id)}"]`)));
+
+    const runningChip = (run, stage, info, pending, extraCls = "", labelText = "") => {
+      // Once a card in this stage already shows the live spinner/pulse, keep the stage chip quiet (no duplicate spinner) at the same height.
+      if (!pending && cardShown(stage, info)) {
+        return `<button type=button class=chip disabled><span>${labelText || RUN_LABEL[run]}</span></button>`;
+      }
+      const wait = info && info.mode === "waiting";
+      const session = info && info.session && chat ? info.session : "";
+      const cls = `chip running${extraCls ? " " + extraCls : ""}${wait ? " wait" : ""}`;
+      const mark = wait ? "<span class=pdot aria-hidden=true></span>" : ICON_SPIN;
+      const baseTip = pending ? `Starting ${run}…` : wait ? "Waiting for you" : `${RUN_LABEL[run]} running`;
+      const tip = session ? `${baseTip} · open conversation` : baseTip;
+      const attr = session ? ` data-session="${esc(session)}"` : " disabled";
+      return `<button type=button class="${cls}"${attr} aria-busy=true title="${esc(tip)}">${mark}<span>${labelText || RUN_LABEL[run]}</span></button>`;
+    };
 
     for (const [stage, run] of [["new", "build"], ["review", "review"]]) {
       const pending = isActionPending(repo.repo, run);
-      const active = pending || isRunActive(repo.repo, run, going);
-      if (active) {
-        const tip = pending ? `Starting ${run}…` : `${RUN_LABEL[run]} running`;
-        add(stage, `<button type=button class="chip running" disabled aria-busy=true title="${tip}">${ICON_SPIN}<span>${RUN_LABEL[run]}</span></button>`);
+      const info = live.byRun.get(run);
+      if (pending || info) {
+        add(stage, runningChip(run, stage, info, pending));
       } else if (runs(run) && count(stage)) {
         add(stage, `<button type=button class=chip data-act=${run}${otherLocked(run) ? " disabled" : ""}><span>${RUN_LABEL[run]}</span></button>`);
       }
@@ -757,9 +902,8 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
 
     if (shipping) {
       const pending = isActionPending(repo.repo, "ship");
-      const n = mine.size;
-      const tip = pending ? "Starting ship…" : "Ship running";
-      add("ready", `<button type=button class="chip running go" disabled aria-busy=true title="${tip}">${ICON_SPIN}<span>Ship${n ? " " + n : ""}</span></button>`);
+      const n = (shipLive && shipLive.items && shipLive.items.length) || mine.size;
+      add("ready", runningChip("ship", "ready", shipLive, pending, "go", `Ship${n ? " " + n : ""}`));
     } else if (runs("ship") && ready.length) {
       add("ready", shipControls(mine.size, ready.length, otherLocked("ship")));
     }
@@ -778,10 +922,10 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
   // ---- Actions ----
   function ask(action, args) {
     if (!can(action)) return;
-    if (action === "refresh") {
+    if (isBg(action)) {
       if (busy) return;
-    } else if (busy === "refresh") {
-      // An automatic refresh never blocks a click: hold the action and send it as refresh returns.
+    } else if (isBg(busy)) {
+      // A background refresh or status check never blocks a click: send it as that check returns.
       queued = { action, args: args || {} };
       redrawControls();
       return;
@@ -794,35 +938,41 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
   function sendNow(action, args) {
     busy = action;
     busyRepo = (args && args.repo) || "";
+    busyArgs = args || {};
     clearTimeout(busyTimer);
-    busyTimer = setTimeout(() => { busy = ""; busyRepo = ""; queued = null; redrawControls(); }, 150000);
-    redrawControls();
-    post({ action, args });
+    busyTimer = setTimeout(() => { busy = ""; busyRepo = ""; busyArgs = null; queued = null; redrawControls(); }, 150000);
+    if (action !== "status") redrawControls();
+    post({ action, args: busyArgs });
   }
 
   function redrawControls() {
+    syncWatch();
     drawTop(current());
     drawIdle(current());
     if (menuOpen) fillMenu(repos(), current());
-    if (!opened) decorate(current());
+    decorate(current());
   }
 
   function answered(message) {
     const action = message.action;
     if (action !== busy && busy) return;
     const finishedRepo = busyRepo;
+    const finishedArgs = busyArgs;
     busy = "";
     busyRepo = "";
+    busyArgs = null;
     clearTimeout(busyTimer);
 
     if (message.ok) {
       if (action === "ship" && finishedRepo) picks(finishedRepo).clear();
       if ((action === "build" || action === "review" || action === "ship") && finishedRepo) {
-        started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now() });
+        const items = action === "ship" && finishedArgs && Array.isArray(finishedArgs.items) ? finishedArgs.items : [];
+        const session = typeof message.session === "string" ? message.session : "";
+        started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now(), session, items });
       }
     } else if (message.code === "busy") {
       // Another action is still going at the Console.
-    } else if (message.code !== "cancelled") {
+    } else if (message.code !== "cancelled" && action !== "status") {
       showToast(message.error || "The action was refused (" + (message.code || "failed") + ").");
     }
 
@@ -832,7 +982,7 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
       sendNow(next.action, next.args);
       return;
     }
-    redrawControls();
+    if (action !== "status" || queued) redrawControls();
   }
 
   document.addEventListener("click", (event) => {
@@ -870,6 +1020,13 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
       }
       const acts = qbtn.closest(".acts");
       if (acts) acts.innerHTML = shipControls(mine.size, boxes.length, false);
+      return;
+    }
+
+    const sessionBtn = event.target.closest("button[data-session]");
+    if (sessionBtn && sessionBtn.dataset.session) {
+      tooltip.hide();
+      post({ type: "open_session", session: sessionBtn.dataset.session });
       return;
     }
 
@@ -1040,16 +1197,22 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
     if (window.nsh && typeof window.nsh.postMessage === "function") window.nsh.postMessage(JSON.stringify(message));
   }
 
-  // Keep the page current on open, on focus/visibility return, and every few minutes while shown.
-  const STALE = 120, EVERY = 180000;
+  // Keep the page current on open, on focus/visibility return, and every few minutes while shown;
+  // local lock/worktree checks run quietly every few seconds with no network traffic.
+  const STALE = 120, EVERY = 180000, STATUS_EVERY = 6000;
   function refreshIfOld() {
     if (!can("refresh") || busy || document.visibilityState !== "visible") return;
     const at = (state && Number(state.at)) || 0;
     if (Date.now() / 1000 - at > STALE) ask("refresh", {});
   }
+  function checkLocalStatus() {
+    if (!can("status") || busy || document.visibilityState !== "visible" || !repos().length) return;
+    ask("status", {});
+  }
   setInterval(refreshIfOld, EVERY);
-  document.addEventListener("visibilitychange", refreshIfOld);
-  addEventListener("focus", refreshIfOld);
+  setInterval(checkLocalStatus, STATUS_EVERY);
+  document.addEventListener("visibilitychange", () => { refreshIfOld(); checkLocalStatus(); });
+  addEventListener("focus", () => { refreshIfOld(); checkLocalStatus(); });
 
   addEventListener("message", (event) => {
     let message = event.data;
@@ -1068,6 +1231,10 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
     } else if (message.type === "state") {
       state = message.state && typeof message.state === "object" ? message.state : null;
       render();
+    } else if (message.type === "sessions") {
+      liveSessions = message.sessions && typeof message.sessions === "object" ? message.sessions : {};
+      sessionsAnswered = true;
+      redrawControls();
     } else if (message.type === "action") {
       answered(message);
     }

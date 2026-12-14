@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "async": true,
+            "timeout": 10,
+            "command": "[ -d \"${FACTORY_ROOT:-$HOME/.factory}\" ] && python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" observe >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "async": true,
+            "timeout": 10,
+            "command": "[ -d \"${FACTORY_ROOT:-$HOME/.factory}\" ] && python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" status >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

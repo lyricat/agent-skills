@@ -494,9 +494,9 @@ h1{margin:0;font-size:1.06rem;font-weight:600;line-height:1.25;letter-spacing:-.
 .item:has(a.t:focus-visible){outline:1.5px solid color-mix(in srgb,var(--ink) 50%,transparent);outline-offset:2px}
 /* Calm hover: the tint comes in after a beat and leaves at once, so a sweep flashes nothing. */
 @media (hover:hover){.item:hover{background:var(--tint);transition:background-color .14s ease-out 60ms}}
-.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
-.meta>span{display:inline-flex;align-items:center;min-width:0}
-.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em}
+.meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px;font-size:.74rem;line-height:1.4;color:var(--ink-3)}
+.meta>span{display:inline-flex;align-items:center;min-width:0;white-space:nowrap}
+.meta .rnd,.meta>span>span:not(.lbl){margin-left:.34em;white-space:nowrap}
 .t{font-size:.92rem;font-weight:500;line-height:1.36;text-wrap:pretty;overflow-wrap:anywhere}
 .st.side .t{font-weight:400;color:var(--ink-2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
