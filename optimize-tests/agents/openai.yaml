@@ -1,0 +1,4 @@
+interface:
+  display_name: "Optimize Tests"
+  short_description: "Profile, speed up, and trim slow test suites"
+  default_prompt: "Use $optimize-tests to profile the test suite and make full verification runs significantly faster."

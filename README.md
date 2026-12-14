@@ -10,6 +10,7 @@
 | [`simplify-code`](simplify-code/SKILL.md) | 在保留行为、公开契约和安全边界的前提下，删除不必要的抽象、分支、状态、间接层、配置和依赖。 |
 | [`factory`](factory/SKILL.md) | 用 `factory_board` 分支上 `.factory/` 目录中的 Markdown 文件管理功能和问题，由编码代理完成构建、审查和合并。 |
 | [`ui-craft`](ui-craft/SKILL.md) | 打磨 Web 界面的细节：对齐设备像素的细线、平滑移动的选中高亮、渐隐的滚动边缘、菜单和对话框的进出动画、统一的控件高度、焦点环与性能。 |
+| [`optimize-tests`](optimize-tests/SKILL.md) | 剖析、加速和精简缓慢的测试套件与检查脚本：消除空等与重复建库、并行化检查管线、拆分串行长尾测试，并在保护核心契约的前提下裁剪低价值测试。 |
 
 ### `review-code`
 
@@ -56,13 +57,21 @@ board = "web"                        # 默认值；web 由 board-pages.yml 发�
 
 配套只读 CLI / TUI 管理工具位于 [`factory-cli`](factory-cli/README.md)（基于 Go + Bubble Tea），可在不切换工作区的前提下自动发现 `factory_board` 分支、查看各阶段任务与详情并后台自动刷新。
 
+### `optimize-tests`
+
+- 先量化测量各阶段与单包/单文件的真实耗时与 CPU 饱和度（区分等待受限、串行长尾与多核跑满），不凭猜测改动。
+- 第一档（零覆盖损失提速）：注入短超时替代生产级超时等待、测试默认开启 `reducedMotion` 与虚拟时钟、用模板库克隆（`CREATE DATABASE ... TEMPLATE`）替代重复执行迁移、并发运行相互独立的静态检查/类型检查/测试/构建，并把耗时的发布压缩（如 Brotli 打包）拆到 `--package` 或发布脚本。
+- 第二档（按契约价值瘦身）：识别纯像素坐标/颜色断言、迁移期冷启动路由遍历、重复慢竞态用例等高成本低收益测试，给出耗时收益并在确认后裁剪；绝不删减权限、会话与租户隔离、资金与状态机锁等核心契约测试。
+
+常见技术栈（Go / PostgreSQL、前端与 NSH、Python / Node 校验脚本）的剖析命令与避坑指南见 [`stack-playbooks.md`](optimize-tests/references/stack-playbooks.md)。
+
 ## 安装
 
 Codex 可以从 `~/.codex/skills` 加载个人 Skill。在本仓库根目录执行：
 
 ```bash
 mkdir -p ~/.codex/skills
-cp -R review-code simplify-code ~/.codex/skills/
+cp -R review-code simplify-code optimize-tests ~/.codex/skills/
 ```
 
 只需要其中一个 Skill 时，仅复制对应目录。
