@@ -19,11 +19,13 @@ the reference before implementing it.
 | --- | --- | --- | --- |
 | 1. UI rules | How it looks at rest: what is shown, how often, on which scale, where | A still screenshot | `references/ui-rules.md` |
 | 2. UX rules | How it answers input: press, hover, open and close, navigate | Doing it (mouse, touch, keyboard) and sampling frames | `references/ux-rules.md` |
-| 3. Performance | Keeping every detail smooth and cheap while the page is busy | A trace under re-render pressure | `references/performance.md` |
+| 3. Performance | Keeping every detail smooth and cheap while the page is busy | A trace under re-render pressure | `references/performance.md` (Web DOM), `references/nsh-performance.md` (nsh WASM) |
 | 4. Details craft | The solved problems: pixel-exact lines, FLIP glides, fades, digits | Screenshots at several densities, per-frame samples | `references/details-craft.md` |
 
-The worked examples come from one codebase (the mistermorph Console, a Vue app); the techniques
-carry to any framework.
+The worked examples come from the mistermorph Console: its Vue web app (`web/console`) and its nsh
+multi-platform port (`web/console-nsh`); the techniques carry to any framework. When the target app
+imports from `"nsh"` or has an `nsh.json`, follow **both** the general chapters and the **nsh
+runtime track** (`PF-04`..`PF-09`, `references/nsh-performance.md`).
 
 Every rule in the tables below has an ID and a slug, such as `UI-09` `icon-label-balance`. Either
 one names the rule: use them in audits, findings, code comments and commit messages, and look a
@@ -115,6 +117,12 @@ when the reference files are reordered.
 | `PF-01` `compositor-only` | Compositor-only motion | A glide, popup or resize stutters on the frame the click starts rendering a page | Animate `transform` and `opacity` only; for a size or place change, set the new box at once and animate a transform from the old one (FLIP) |
 | `PF-02` `no-animated-masks` | No animated masks or filters | Text flickers heavier while a fade on a scroller's edge animates; a panel "unrolls" by height | Switch masks, filters and blurs at once; open panels with opacity + small scale, never `height` |
 | `PF-03` `cheap-rerenders` | Cheap under re-renders | A streaming reply makes the page sluggish; profiles show layout per render | No layout reads in render hooks; observers (scroll, Resize, Mutation) coalesced to one measurement per frame; share observers |
+| `PF-04` `nsh-memoize-props` | (nsh) Memoize derived props & hoist spreads | Typing or row updates trigger hundreds of WASM `op 303`/`309`/`700` calls; or `computed` throws a TDZ error on mount | Wrap derived JSX prop values in `computed()` (`bindProp` has no JS `===` check); declare signals above `computed()` (it runs eagerly); hoist `drag.handlers(row)` and `<Tip>` memos out of inline JSX |
+| `PF-05` `nsh-cache-tokens` | (nsh) Root-cached `token()` memos | Profiles show thousands of WASM `op 402` calls while typing or rendering buttons/icons | Pre-build `computed(() => String(token(name)))` at module top-level (never lazily inside a component owner) and reuse memoized state-style objects |
+| `PF-06` `nsh-guard-keymaps` | (nsh) Guard `keymap.bind` effects | Typing or streaming rebuilds the global WASM shortcut table (`op 451`) on every key or chunk | Gate `keymap.bind` behind boolean `computed`s and array-equal memos; check `historyIndex() < 0` before reading draft text; `batch` paired index/text writes |
+| `PF-07` `nsh-reference-stability` | (nsh) Reference stability across polls & patches | Idle 5 s polls rebuild list DOM; user rows scan history $O(N^2)$ during streaming; scrolling re-polls dead tasks | Skip `.set()` on no-op polls, keep `===` item references when fields match, hoist shared list queries to controller `computed`s, and cache terminal dead per-cell poll results |
+| `PF-08` `nsh-coalesce-streams` | (nsh) Coalesce stream bursts via `setTimeout` | High-rate WebSocket chunks drop frames (>20 ms) in WASM; or `requestAnimationFrame` inside nsh's `<iframe hidden>` freezes streaming (`0 Hz`) in Firefox | Coalesce bursts with leading + trailing `setTimeout` (~32 ms, never hidden-iframe `rAF`) into one history commit; flush first chunk, control and `done` frames synchronously |
+| `PF-09` `nsh-canvas-budget` | (nsh) `<Canvas>` & `AnimatedNode` budget | Dozens of hidden row `<canvas>` elements, slow composer beam frames, or 1 s freeze opening a path visual | Lazy-mount transient row canvases (`<If>`), replace 2D `ctx.shadowBlur` loops with layered `Path2D` halo strokes, and cap derived `AnimatedNode`s to tens per view |
 
 ## 4. Details craft
 
@@ -180,6 +188,11 @@ design too, not only when asked to reduce. Then implement in batches and verify 
   the caret's turn, tooltips, page entrance, gliding to new content.
 - `references/performance.md`: compositor-only motion and FLIP, what not to animate, staying
   cheap under re-renders.
+- `references/nsh-performance.md`: the **nsh runtime track** (`PF-04`..`PF-09`)—JS ↔ WASM bridge
+  opcodes, `bindProp`/`spread` memoization, eager `computed()` ordering, root-cached `token()`
+  lookups, `keymap.bind` isolation, poll/stream reference stability, leading+trailing `setTimeout`
+  stream coalescing (and the hidden-`<iframe>` `rAF` Firefox trap), `<Canvas>`/`shadowBlur`/`AnimatedNode`
+  budgets, and headless Chrome WASM opcode profiling.
 - `references/details-craft.md`: device-pixel lines, sliding selection, scroll edges, fade
   truncation, cut-outs, dialog origin, rolling digits, auto-growing fields, optical alignment.
 - `references/verification.md`: how to check pixel, motion and render-cost claims with headless

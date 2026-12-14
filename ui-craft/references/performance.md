@@ -13,6 +13,7 @@ frame (§3).
 1. Animate on the compositor
 2. Some things should not animate
 3. Keeping it cheap under re-renders
+4. nsh WebAssembly runtime (`nsh-performance.md`)
 
 ---
 
@@ -73,3 +74,11 @@ element per render: a hundred truncated titles is a hundred layouts.
 - Share one observer across many elements where you can (fade truncation).
 - Check it: record a performance profile while the page re-renders rapidly and confirm there is no
   layout from your code per render.
+
+## 4. nsh WebAssembly runtime
+
+When the UI runs on **nsh** (`nsh.json`, `import { ... } from "nsh"`), signals, theme tokens,
+keymaps, `taffy` flex layout and Markdown `TextView` live inside `nsh.wasm`. Every unmemoized JSX
+prop, `{...factory()}` spread, uncached `token()` read or `keymap.bind` rebuild crosses the
+JS ↔ WASM boundary and schedules a layout pump. Read `nsh-performance.md` (`PF-04`..`PF-09`)
+alongside §§1–3 above whenever auditing or optimizing an nsh app.

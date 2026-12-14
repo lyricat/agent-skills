@@ -107,6 +107,10 @@ const samples = await page.evaluate(async (sel) => {
   changes, at most once per frame.
 - Quick proxy: wrap `getBoundingClientRect`/`scrollWidth` getters in a counter during a burst of
   renders.
+- **nsh web apps**: wrap `instance.exports.nsh_browser_call(opcode, arg)` in `index.html` and tally
+  call counts and wall time by opcode across idle, typing, streaming and scroll scenarios (see
+  `nsh-performance.md` §8 for the wrapper that preserves V8's non-configurable export invariants
+  and the opcode diagnosis table).
 
 ## What headless can't tell you
 
