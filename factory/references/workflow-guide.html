@@ -526,7 +526,7 @@ notes:
         <li><b>head</b><span>The commit reviewed. A new commit (a fix round, a merge of <code>master</code>) gets a new review.</span></li>
         <li><b>verdict: pass</b><span>No P0 or P1: the item moves to <code>ready/</code> in the same run.</span></li>
         <li><b>verdict: fix</b><span>While its round is below <code>max_rounds</code>, the item goes back to <code>new/</code> and the next build fixes the <code>fix:</code> list. In the last round it stays in <code>review/</code> and you decide. <code>notes:</code> are for you.</span></li>
-        <li><b>Tests</b><span>A failing test is a P1 finding, including one the build couldn't fix.</span></li>
+        <li><b>Tests</b><span>A test failure caused by the branch is a P1 finding; an unrelated failure on <code>base</code> or a verified flake goes in <code>notes:</code>.</span></li>
       </ul>
     </div>
     </div></details>
