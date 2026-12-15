@@ -23,7 +23,7 @@ Report a finding only when all of these statements are true:
 6. The finding points to the smallest useful changed code span.
 7. The finding includes at least one verified concrete example showing the trigger and result.
 
-Discard a candidate when it is only a style preference, a speculative concern, an unrelated pre-existing problem, or a generic request for more defensive code. Do not report an issue merely because a different implementation would be cleaner.
+Discard a candidate when it is only a style preference, a speculative concern, an unrelated pre-existing problem, a generic request for more defensive code, or a demand for stronger consistency, concurrency, or threat-model guarantees than the user requested and the surrounding codebase already enforces. Do not report an issue merely because a different implementation would be cleaner.
 
 Treat absent tests as a finding only when repository policy requires the test or the omission creates a concrete merge risk. Otherwise record a precise untested behavior under residual risks, not as a defect.
 
@@ -48,6 +48,7 @@ Do not mix unrelated working-tree changes into a commit or pull-request review.
 - Inspect the complete diff and changed-file list before focusing on individual hunks.
 - Derive intent from the user's request, issue or pull-request description, tests, documentation, public contracts, and surrounding code.
 - Mark an inferred requirement as an inference. Do not invent requirements to support a finding.
+- Anchor expectations to the repository's existing concurrency, trust, and error-handling baseline; when reviewing a follow-up fix, do not escalate a local guard into a broader unrequested contract or widen scope to pre-existing gaps in nearby code.
 
 ### 3. Model Each Behavioral Change
 
@@ -121,7 +122,7 @@ Combine impact and likelihood:
 - `P2`: Concrete defect under plausible conditions; normally fix before merge.
 - `P3`: Real but limited-impact defect or edge case.
 
-Do not raise priority solely because the affected component is important. Explain the actual consequence.
+Weight likelihood honestly: do not rate a finding `P0` or `P1` when triggering it requires improbable timing coincidences, rare concurrent admin edits, or preconditions outside normal operation, and do not raise priority solely because the affected component is important. Explain the actual consequence.
 
 ## Report the Review
 
