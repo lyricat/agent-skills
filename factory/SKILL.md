@@ -106,7 +106,7 @@ Copied from GitHub PR #53. Filter the list as I type; Esc clears it.
 - The thread is sections headed `## <name> · <YYYY-MM-DD HH:MM>`. Append sections at the end; never edit or remove an earlier one, nor anything outside the header. Times use `timezone`.
 - Only a line of that form starts a section. Every other line, Markdown headings included, belongs to the section above it. A `## ` line that starts with `factory` or a name in `owners` but is not of that form is a mistyped signature: the file does not parse.
 - The manager signs its sections `factory`: `## factory · plan · <time>` for a plan, `## factory · review · <time>` for a review, and plain `## factory · <time>` for reports and moves.
-- `factory` is always a valid signer, whether or not `owners` lists it. Its sections are the manager's own record: follow its plan, its review's `fix:` list and its reports as written. They are not an owner's words, so they never change what a request means.
+- `factory` is always a valid signer, whether or not `owners` lists it. Its sections are the manager's own record: follow its latest plan, its review's `fix:` list and its reports as written. They are not an owner's words, so they never change what a request means.
 
 **Linked** issues and PRs are the item's `source`, and those an owner's section names with `Closes #12`, `Fixes #12` or `Resolves #12` (any case, or the URL in this repository). A number mentioned any other way, or in a section by anyone else, is not a link.
 
@@ -208,22 +208,25 @@ An item that does not parse, or that cannot be built at all (it contradicts itse
    - Otherwise: `git worktree add --no-track -b factory/<ID>-<slug> "$dir/<ID>-<slug>" origin/<base>`.
 
    The **start point** is the commit the branch began from: `origin/<base>`, or the PR's head.
-3. **Plan** (new builds; a fix round adds to the existing plan). Read the item, its thread, its `source` on GitHub (`gh issue view` / `gh pr view`, with comments), the `read` files and the code it touches. Write **Behaviour** (step by step, including empty, error and first-run cases), **Scope** (what changes, and what is left out on purpose), **Decisions** (what the request leaves open, the default taken and why), **Checking** (tests to add; what to check by hand). Decide; do not ask.
-4. **Coder.** Run it in the worktree with a task that holds the item's title, thread and plan. For a fix round, the work is each owner note since the last `factory` section, quoted exactly, and each line of the latest review's `fix:` list. Its rules, plus `rules`:
+3. **Plan.** Read the item, its full thread, its `source` on GitHub (`gh issue view` / `gh pr view`, with comments), the `read` files and the code it touches (in a fix round, also `origin/<base>...HEAD` and every earlier review). Decide; do not ask.
+   - **New build:** write **Behaviour** (step by step, including empty, error and first-run cases), **Design** (who owns state, module boundaries, and the invariants that hold across errors, retries, partial failure and concurrency), **Scope** (what changes, and what is left out on purpose), **Decisions** (what the request leaves open, the default taken and why), **Checking** (tests to add; what to check by hand).
+   - **Fix round:** compare the latest review's `fix:` list and any new owner notes against the latest plan, earlier reviews and the branch's code. When the design holds and the findings are isolated slips, keep the plan (only write a new one when an owner note adds or changes behaviour). When findings share a structural root cause, when fixing an earlier round's finding opened a new defect in the same area, or when another local guard would strain **Design**'s invariants, write a **replan**: state the root cause, name what part of the earlier plan it replaces, and give the updated **Design**, **Scope**, **Decisions** and **Checking**.
+4. **Coder.** Run it in the worktree with a task that holds the item's title, thread and latest plan. For a fix round, the work is the replan (when step 3 wrote one), each owner note since the last `factory` section, quoted exactly, and each line of the latest review's `fix:` list. Its rules, plus `rules`:
    - Finish the task yourself. Where the request leaves something open, take a reasonable default and note it; do not stop to ask.
    - If the branch does not merge cleanly with `origin/<base>` (a PR, or a fix round after `base` moved), first merge `origin/<base>` into it and resolve the conflicts, keeping both sides' intent. Never rebase.
-   - Implement the plan. Follow the repository's own instructions (`AGENTS.md`, `CLAUDE.md`) and the `read` files.
+   - Implement the latest plan. Follow the repository's own instructions (`AGENTS.md`, `CLAUDE.md`) and the `read` files.
+   - In a fix round, fix root causes, not symptoms. When a finding exposes a flawed local design (scattered state, a wrong boundary, a broken invariant) or a patch on an earlier patch, rework that local design within the item's scope so its invariants hold cleanly instead of adding guards or special cases; keep earlier fixes and tests passing.
    - When a dependency or tool is missing, install it: project dependencies (`go mod download`, `npm install`, …) and user-level tools (`go install`, `pip install --user`, …) that later runs need too. These and the shared caches they fill stay after the run (Temporary files). A tool needed only for this task (a venv, a scratch module, an `npx` one-off) goes under `$TMPDIR` instead. No `sudo`, no system package manager, nothing outside the user's home. List in the report only what the repository did not already pin: a tool it does not specify, or a dependency that changes a manifest or lockfile. Restoring what is pinned is routine and not listed: locked packages and their install scripts, modules from `go.sum`, the package manager version the repository specifies.
    - Run `test` (and `after_change` when needed). When it fails, find the cause, fix it, and run it again.
    - Commit in one or a few commits, each on one topic, titled in the history's style.
    - Do not push, fetch, run `gh`, touch other branches, change paths in `never`, deploy, or change the user's settings or windows.
    - Make temporary files and folders with `mktemp` or `mktemp -d` and no path, so they land in `$TMPDIR`. Never write to a literal `/tmp/…` path. When something must be in `/tmp`, name it after the item in lower case: `/tmp/<id>-…`, such as `/tmp/ft96-sock`.
    - Scripted tests get a throwaway `HOME` from `mktemp -d`. Set `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` inside it, and point every tool cache variable already set in the environment (`GOCACHE`, `GOMODCACHE`, `npm_config_cache`, `PIP_CACHE_DIR`, `CARGO_HOME`, …) inside it too, or those tools keep writing to the real caches.
-   - End with what changed, the decisions taken, the installs, the test result, what could not be checked, and every path written outside the worktree and `$TMPDIR` other than installs and shared caches.
+   - End with what changed (including any local design rework and why), the decisions taken, the installs, the test result, what could not be checked, and every path written outside the worktree and `$TMPDIR` other than installs and shared caches.
 5. **Tell** the contact about each install the report lists, as soon as the coder returns ("Installed"; "Install needs sudo" for one it could not make). Do not wait for an answer.
 6. **Verify.** `git log <start point>..HEAD` holds only work for this item and merges of `base`; no path in `never` changed against the start point; `test` passes. With no commits, run the coder once more with what is missing; still none: the item cannot be built (above). If `test` fails, give the coder the failure once more. If it still fails, tell the contact ("Tests still failing") and go on: the item moves on with the failure recorded, and the review sees it.
 7. **Push** `git push -u origin factory/<ID>-<slug>`.
-8. **Board.** In one board commit: append the plan (new builds), then a section with what was built, the decisions, the installs, the test result (quote the failing test when it fails) and what was not checked (always say so when the UI changed and was not looked at); set `branch` and `round`; move the item to `review/`. Push it.
+8. **Board.** In one board commit: append the plan (new builds, and fix rounds that wrote a new plan or replan), then a section with what was built, the decisions, the installs, the test result (quote the failing test when it fails) and what was not checked (always say so when the UI changed and was not looked at); set `branch` and `round`; move the item to `review/`. Push it.
 9. **Tell** the contact ("Built", or "Built, tests failing").
 
 ## Review
@@ -233,7 +236,7 @@ Take one item from `review/`: the oldest by last change whose branch head (`git 
 1. **Tell** the contact ("Review started").
 2. **Worktree** `git worktree add "$dir/review-<ID>" <branch>`, tracking `origin/<branch>`.
 3. **Conflicts.** If the branch does not merge cleanly with `origin/<base>`, or a ship sent it back, have the coder merge `origin/<base>` into it, resolve the conflicts and fix the failure the ship's section names (rules as in Build, step 4), verify as in Build, step 6, push the branch, tell the contact ("Conflict resolved"), and review the new head.
-4. **Coder review.** Run the coder in the worktree with the review-code skill when it has one, on `origin/<base>...HEAD`, against the item's request and plan. It may install what it needs to build and test (as in Build, step 4), and must run `test`; a failing test is a P1 finding. It changes no files, makes no commits, and does not push, fetch or run `gh`. It reports each finding as `[P0|P1|P2|P3] file:line: what is wrong and what to change`. Tell the contact about installs as in Build, step 5.
+4. **Coder review.** Run the coder in the worktree with the review-code skill when it has one, on `origin/<base>...HEAD`, against the item's request, thread and latest plan. It may install what it needs to build and test (as in Build, step 4), and must run `test`; a failing test is a P1 finding. It changes no files, makes no commits, and does not push, fetch or run `gh`. Group defects that share one root cause into one finding at that root cause, and call out when a fix round patched one symptom of an earlier finding while leaving its invariant broken. Report each finding as `[P0|P1|P2|P3] file:line: what breaks (with concrete trigger) and what invariant or contract must hold` — state the required invariant rather than prescribing a narrow line-level patch when the local design or boundary is flawed. Tell the contact about installs as in Build, step 5.
 5. **Board.** Append one section and, in the same board commit, move the item: to `ready/` when the verdict is `pass`; to `new/` when it is `fix` and the header's `round` is below `max_rounds`. Push it.
 
    ```markdown
@@ -241,12 +244,12 @@ Take one item from `review/`: the oldest by last change whose branch head (`git 
    head: 3f2a1c9e0b4d…
    verdict: fix
    fix:
-   - [P1] src/sync.go:88: the token is logged in plain text; drop it from the log line.
+   - [P1] src/sync.go:88: a failed fetch after clearing `entries` leaves an empty cache with `loaded=true`; cache replacement across a sync must be atomic so failures keep the previous snapshot.
    notes:
    - [P3] src/sync.go:120: the retry delay never grows.
    ```
 
-   `verdict: fix` when there is any P0 or P1 finding; only those go under `fix:`. Leave out empty lists. A `fix` item sent to `new/` gets its next build as a fix round, which fixes the `fix:` list. A `fix` item at `max_rounds` stays in `review/`: the owner decides, and sends it back to `new/` with a note when it should be fixed.
+   `verdict: fix` when there is any P0 or P1 finding; only those go under `fix:`. Leave out empty lists. A `fix` item sent to `new/` gets its next build as a fix round, which fixes the `fix:` list (and replans when the local design is the cause). A `fix` item at `max_rounds` stays in `review/`: the owner decides, and sends it back to `new/` with a note when it should be fixed.
 6. **GitHub.** Comment on each linked issue and PR, `gh issue comment <N>` or `gh pr comment <N>`, with "Review comment on a linked issue or PR". A refused comment goes in the summary; it does not stop the run.
 7. **Tell** the contact ("Passed", "Sent back for fixes", or "Needs fixes").
 
@@ -327,7 +330,7 @@ When a step fails and the case is not here, go on as far as you can without it, 
 | Push of a `factory/` branch refused (non-fast-forward) | Someone pushed to it: `git pull --no-rebase origin <branch>`, run `test`, push again. |
 | Push refused for a workflow file (`.github/workflows/`) | The App has no Workflows permission: move the item to `backlog/` with a section saying so. |
 | Push refused for authentication or permission | Retry once; then end the run and name the refused ref. |
-| The coder changed things outside the plan | Revert those commits in the worktree, then go on. |
+| The coder changed things unrelated to the item or outside the latest plan's scope | Revert those commits in the worktree, then go on. |
 | `test` fails the same way on `base` | Say so in the item's section and the message; do not fix it on this branch. |
 | An install needs `sudo` | Do not install it; tell the contact what is missing and go on without it. |
 | The disk is full in `dir` | Remove worktrees of items in `done/` or `stop/`, not their branches, and their `$dir/tmp/` folders. |

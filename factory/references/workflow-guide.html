@@ -474,6 +474,8 @@ at start and when the server says they changed.</span>
 <span class="f">## factory · plan · 2026-11-03 09:30
 Behaviour: fetch at start and on the server's
   change signal; offline, keep the old icons.
+Design: replace the icon snapshot atomically so
+  failed syncs leave the live map untouched.
 Scope: src/icons.go. Not the settings page.
 Decisions: offline keeps the old icons.
 Checking: a test for the sync; the icons by eye.</span>
@@ -498,7 +500,7 @@ Round 1: the cache stays (icons.go:90).</span></pre>
         <li><b>Header</b><span>Between the <code>---</code> lines; the factory fills it in: the GitHub issue or PR it came from, its branch, the fix round. Leave it out when you write a new file.</span></li>
         <li><b>Title</b><span>The first <code>#</code> line: what you want.</span></li>
         <li><b>Conversation</b><span>Sections headed <code>## name · time</code>, added at the end, never edited. It replaces an issue tracker's comments: your request and notes, the plan, reports, reviews. Inside a section, write Markdown freely, headings included: only <code>## name · time</code> starts a new section.</span></li>
-        <li><b>Plan</b><span>The build writes a <code>plan</code> section first: behaviour, scope, the decisions it took where the request was open, how it's checked. It's the brief the coder builds from, and in <code>done/</code> the file keeps the whole story.</span></li>
+        <li><b>Plan</b><span>The build writes a <code>plan</code> section first: behaviour, design and invariants, scope, the decisions it took where the request was open, how it's checked. A fix round adds a new <code>plan</code> when findings expose a flawed local design. It's the brief the coder builds from, and in <code>done/</code> the file keeps the whole story.</span></li>
         <li><b>Your notes</b><span>Write <code>file:line: what to change</code> before you move an item back to <code>new/</code>. The next build fixes it on the same branch and answers each point.</span></li>
       </ul>
     </div>
