@@ -43,7 +43,7 @@ ITEM_ID = re.compile(r"^(?:[A-Z]+\d+|\d{4})$")
 BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 REVIEW_DIR = re.compile(r"^review-([A-Z]+\d+|\d{4})$")
 # git asks gh for the token, for this command only, as the skill's own runs do.
-CREDENTIALS = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
+CREDENTIALS = ["-c", "credential.useHttpPath=true", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 MARK = ("/* board.py:CSS */", "/* end board.py:CSS */")
 
 
@@ -56,6 +56,16 @@ def plugin_data():
 
 def factory_root():
     return os.path.expanduser(os.environ.get("FACTORY_ROOT") or "~/.factory")
+
+
+def display_root(root):
+    home = os.path.expanduser("~")
+    return "~" + root[len(home):] if root == home or root.startswith(home + os.sep) else root
+
+
+def run_root(root, rec):
+    custom = isinstance(rec, dict) and str(rec.get("root") or "").strip()
+    return os.path.expanduser(custom) if custom else root
 
 
 def current_session():
@@ -221,13 +231,15 @@ def save_runs(data, runs):
     os.replace(tmp, os.path.join(data, RUNS_FILE))
 
 
-def active_runs(root, repo, runs=None, prefix="FT"):
+def active_runs(root, repo, runs=None, prefix="FT", fallback_root=""):
     """Return (running_kinds, active_entries) for fresh locks under root/repo."""
     now = time.time()
     kinds, active = [], []
     runs = runs or {}
+    base_root = fallback_root if fallback_root and not os.path.isdir(os.path.join(root, repo)) and os.path.isdir(os.path.join(fallback_root, repo)) else root
     for r in RUNS:
-        run_dir = os.path.join(root, repo, r)
+        raw_rec = runs.get(f"{repo}:{r}")
+        run_dir = os.path.join(run_root(base_root, raw_rec), repo, r)
         try:
             mtime = os.stat(os.path.join(run_dir, "lock")).st_mtime
         except OSError:
@@ -235,8 +247,7 @@ def active_runs(root, repo, runs=None, prefix="FT"):
         if not (-60 <= now - mtime < LOCK_FRESH):
             continue
         kinds.append(r)
-        rec = runs.get(f"{repo}:{r}")
-        rec = rec if isinstance(rec, dict) and rec.get("at", 0) >= mtime - LOCK_FRESH else {}
+        rec = raw_rec if isinstance(raw_rec, dict) and raw_rec.get("at", 0) >= mtime - LOCK_FRESH else {}
         items = [normalize_item_id(str(x), prefix) for x in rec.get("items", []) if ITEM_ID.match(str(x))]
         if not items:
             items = detect_run_items(run_dir, r, now, prefix)
@@ -257,7 +268,7 @@ def prune_runs(root, runs):
         if not sep or kind not in RUNS or not NAME.match(repo):
             continue
         try:
-            if -60 <= now - os.stat(os.path.join(root, repo, kind, "lock")).st_mtime < LOCK_FRESH:
+            if -60 <= now - os.stat(os.path.join(run_root(root, val), repo, kind, "lock")).st_mtime < LOCK_FRESH:
                 kept[key] = val
         except OSError:
             pass
@@ -353,7 +364,7 @@ def refresh():
         entries = [draw(root, r, *f, runs=runs) for r, f in zip(repos, fetched)]
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
-        state = {"version": 1, "at": int(time.time()), "root": root.replace(os.path.expanduser("~"), "~", 1), "repos": entries}
+        state = {"version": 1, "at": int(time.time()), "root": display_root(root), "repos": entries}
         fit(state)
         for e in entries:
             body = json.dumps([e.get("line"), e.get("details"), e.get("threads"), e.get("problem")], ensure_ascii=False)
@@ -375,12 +386,13 @@ def sync_status_locked(root, data, runs):
         return False
     if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
         return False
+    state_root = os.path.expanduser(str(state.get("root") or "").strip())
     changed = False
     for entry in state["repos"]:
         repo = entry.get("repo", "")
         if not NAME.match(repo):
             continue
-        kinds, active = active_runs(root, repo, runs, entry.get("prefix") or "FT")
+        kinds, active = active_runs(root, repo, runs, entry.get("prefix") or "FT", fallback_root=state_root)
         if entry.get("running") != kinds or entry.get("active") != active:
             entry["running"] = kinds
             entry["active"] = active
@@ -404,6 +416,46 @@ def status():
         sync_status_locked(root, data, runs)
 
 
+def hook_command_text():
+    """Command and working directory from a PostToolUse hook JSON on stdin, or None without stdin."""
+    if sys.stdin.isatty():
+        return None
+    try:
+        raw = sys.stdin.read(4 * 1024 * 1024)
+    except OSError:
+        return None
+    if not raw.strip():
+        return None
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return ""
+    if not isinstance(obj, dict):
+        return ""
+    parts = [str(obj.get("cwd") or "")]
+    ti = obj.get("tool_input")
+    if isinstance(ti, dict):
+        for k in ("cmd", "command", "cwd"):
+            if ti.get(k):
+                parts.append(str(ti[k]))
+    return "\n".join(parts)
+
+
+def command_touches_run(hay, root, repo, kind):
+    """Whether a Bash tool call references this factory run directory rather than unrelated work."""
+    if hay is None:
+        return True
+    if not hay:
+        return False
+    owner, _, name = repo.partition("/")
+    if repo not in hay and not (owner and name and owner in hay and name in hay):
+        return False
+    if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(kind)}(?![A-Za-z0-9_-])", hay):
+        return False
+    root_base = os.path.basename(root.rstrip(os.sep))
+    return root in hay or (bool(root_base) and root_base in hay) or "FACTORY_ROOT" in hay
+
+
 def observe():
     """Bind the caller's opaque session to a newly touched local run lock, if any."""
     root = factory_root()
@@ -412,6 +464,7 @@ def observe():
     data = plugin_data()
     if not os.path.isfile(os.path.join(data, STATE)):
         return
+    hay = hook_command_text()
     session = current_session()
     now = time.time()
     os.makedirs(os.path.join(data, "boards"), exist_ok=True)
@@ -429,6 +482,8 @@ def observe():
         if session:
             for repo in known:
                 for kind in RUNS:
+                    if not command_touches_run(hay, root, repo, kind):
+                        continue
                     key = f"{repo}:{kind}"
                     try:
                         mtime = os.stat(os.path.join(root, repo, kind, "lock")).st_mtime
@@ -459,7 +514,7 @@ def mark(argv):
     with open(os.path.join(data, "boards", ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         runs = prune_runs(root, load_runs(data))
-        rec = {"items": list(dict.fromkeys(ids)), "at": int(time.time())}
+        rec = {"items": list(dict.fromkeys(ids)), "at": int(time.time()), "root": root}
         session = current_session()
         if session:
             rec["session"] = session

@@ -24,7 +24,7 @@ The task gives these inputs; otherwise use the defaults. Inputs are written in c
 
 - `RUN`: `build`, `review`, `ship` or `clean`.
 - `REPO`: `OWNER/REPO` on GitHub. Clean only: optional; without it, every repository under `ROOT`.
-- `ROOT`: where the run folders live. Default: `~/.factory`. A shared folder such as `/opt/factory` lets every user on the machine use the same run folders (Shared root). Give all runs of a repository on a machine the same `ROOT`, or their locks do not see each other.
+- `ROOT`: where the run folders live. Default: `$FACTORY_ROOT` when set, else `~/.factory`. A shared folder such as `/opt/factory` lets every user on the machine use the same run folders (Shared root). Give all runs of a repository on a machine the same `ROOT`, or their locks do not see each other.
 - `CONTACT`: who to tell, and how (a chat or mail tool). Without one, put every message in the run's summary.
 - `CODER`: which coding agent to call, such as Codex or Claude Code. Default: the runner's `coder` tool with its own default agent, else this agent's own CLI.
 - `ITEMS` (ship only): `auto` in a scheduled job (`references/ship-cron.md`); otherwise the owner's own words say which items.
@@ -40,7 +40,7 @@ Stop and say so when `origin/factory_board` does not exist or has no `.factory/f
 Anything that talks to GitHub goes through `gh`: cloning (`gh repo clone`), the API, issues and PRs, auth checks (`gh auth status`, which must succeed). Local work stays git: commits, worktrees, merges. Run every fetch, pull and push with `gh` as git's credential helper, for that command only:
 
 ```
-GH_REPO=$REPO git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin <branch>
+GH_REPO=$REPO git -c credential.useHttpPath=true -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin <branch>
 ```
 
 `gh` mints the token and hands it to git. Never ask `gh` for a token, print or store one, or put one in a variable, file, remote URL or git config. `references/github-app.md` lists the permissions and branch rules.
@@ -191,9 +191,9 @@ In a shared root, a run also:
    - Ship: local tags that origin does not have (`git ls-remote --tags origin`) were made by a stopped ship: `git tag -d` them.
 3. **Update.** `git fetch origin --prune`. Check out `factory_board` (the first time, `git checkout -b factory_board origin/factory_board`) and fast-forward it. Read `.factory/factory.toml`.
 4. **Number** the files in `backlog/` and `new/` named `<slug>.md`, and any file there whose number another item already has (the older keeps it). Take the next numbers above the highest in every folder, oldest file first; set `source` where it applies. Rename with `git mv` in one board commit, `factory: number <ID> <slug>, …`, and push it before anything else.
-5. Do the run (below).
+5. Do the run (below). Under Mister Morph's factory plugin (`$FACTORY_BOARD` is set), as soon as a build, review or ship run chooses its item(s), run `FACTORY_ROOT="$ROOT" python3 "$FACTORY_BOARD" mark "$REPO" "$RUN" <ID>...` so the plugin's board page marks those items and binds this session while the run works; a failure there does not stop the run.
 6. **Text board** (with `board = "text"`, when the run pushed a board commit). `git pull --ff-only origin factory_board`, then `python3 <skill>/scripts/board.py . --text -o .factory/board.txt` with this skill's own script, and commit that file alone, `factory: board`, as in Writing to the board. If the push is refused, `git reset --hard HEAD^` and start this step over, at most three times. A failure goes in the summary; it does not fail the run.
-7. **End.** Remove `$dir/tmp/<name>` of each worktree the run used, also when it fails, then release the lock. If the run built, reviewed, shipped or moved an item, send the summary ("Summary"): the items touched, each move, every install, and what the owner should look at. Otherwise send the contact nothing, not even a summary; recovery and numbering go only in the run's own output. Under Mister Morph's factory plugin (`$FACTORY_BOARD` is set), run `python3 "$FACTORY_BOARD" refresh` last, so the plugin's board page shows what the run did; a failure there goes in the summary and does not fail the run.
+7. **End.** Remove `$dir/tmp/<name>` of each worktree the run used, also when it fails, then release the lock. If the run built, reviewed, shipped or moved an item, send the summary ("Summary"): the items touched, each move, every install, and what the owner should look at. Otherwise send the contact nothing, not even a summary; recovery and numbering go only in the run's own output. Under Mister Morph's factory plugin (`$FACTORY_BOARD` is set), run `FACTORY_ROOT="$ROOT" python3 "$FACTORY_BOARD" refresh` last, so the plugin's board page shows what the run did; a failure there goes in the summary and does not fail the run.
 
 ## Build
 
@@ -231,10 +231,10 @@ An item that does not parse, or that cannot be built at all (it contradicts itse
 
 ## Review
 
-Take one item from `review/`: the oldest by last change whose branch head (`git rev-parse origin/<branch>`) has no review yet (no `factory · review` section with that `head:`), or which a ship sent back (a `factory` section after its latest review). No item: release the lock and stop. Send the contact nothing.
+Look only in `review/`: never inspect, review or update an item that is already in `ready/`, `done/`, `new/`, `backlog/` or `stop/`. Take one item from `review/`: the oldest by last change whose branch head (`git rev-parse origin/<branch>`) has no review yet (no `factory · review` section with that `head:`), or which a ship sent back (a `factory` section after its latest review). No item: release the lock and stop. Send the contact nothing.
 
 1. **Tell** the contact ("Review started").
-2. **Worktree** `git worktree add "$dir/review-<ID>" <branch>`, tracking `origin/<branch>`.
+2. **Worktree** `git worktree add --track -B <branch> "$dir/review-<ID>" origin/<branch>`.
 3. **Conflicts.** If the branch does not merge cleanly with `origin/<base>`, or a ship sent it back, have the coder merge `origin/<base>` into it, resolve the conflicts and fix the failure the ship's section names (rules as in Build, step 4), verify as in Build, step 6, push the branch, tell the contact ("Conflict resolved"), and review the new head.
 4. **Coder review.** Run the coder in the worktree with the review-code skill when it has one, on `origin/<base>...HEAD`, against the item's request, thread and latest plan. It may install what it needs to build and test (as in Build, step 4), and must run `test`. It changes no files, makes no commits, and does not push, fetch or run `gh`. Tell the contact about installs as in Build, step 5. Its review rules:
    - **Match the repository's baseline.** Judge the change against the request, the latest plan, and the guarantees the surrounding code already keeps. Do not demand concurrency locks, multi-actor conflict handling, cross-tab session binding, or indeterminate network-timeout recovery that the request did not ask for and `base` does not already enforce, unless the change broke an existing guarantee.

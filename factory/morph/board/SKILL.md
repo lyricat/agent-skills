@@ -33,5 +33,5 @@ plugin=factory
 ````
 
 A repository the page should show but that has no run folders on this machine goes in the file
-`repos` of the plugin's data folder (`$MORPH_PLUGIN_DATA`), one `OWNER/REPO` per line. Add one
+`repos` of the plugin's data folder (`$FACTORY_BOARD_DATA`), one `OWNER/REPO` per line. Add one
 only when the person asks.

@@ -10,10 +10,20 @@
     "FACTORY_BOARD": "${MORPH_PLUGIN_ROOT}/scripts/canvas.py",
     "FACTORY_BOARD_DATA": "${MORPH_PLUGIN_DATA}"
   },
+  "config": [
+    {
+      "key": "root",
+      "type": "path",
+      "label": "Run directory root",
+      "description": "Where factory run folders live (~/.factory by default; use a shared folder such as /opt/factory to share runs across users).",
+      "default": "~/.factory",
+      "env": "FACTORY_ROOT"
+    }
+  ],
   "canvas": {
     "entry": "canvas/index.html",
     "title": "Factory",
-    "instructions": "Each action starts one run of this plugin's `factory:factory` skill. Read that skill first and follow it as written: an action only fills the skill's inputs and changes none of its rules.\n\n- `build` {repo}: RUN=build, REPO=repo.\n- `review` {repo}: RUN=review, REPO=repo.\n- `ship` {repo, items}: RUN=ship, REPO=repo. The person ticked these items on the page and confirmed the list: that is the owner's word for exactly these items. Ship them and leave every other item in ready/ where it is. An item that is not in ready/ now is skipped; say so.\n- `clean` {repo?}: RUN=clean, for that repository, or without one for every repository under ROOT. As the skill says, list what can go and delete nothing until the person confirms in this chat.\n\nCONTACT is this chat: your reply is the skill's own messages and its summary, as long as they need to be. ROOT and CODER are the skill's defaults unless this chat has set others.\n\nNever write the page's state file yourself. As soon as a build, review or ship run has its lock and knows which item(s) it works on, run `python3 \"$FACTORY_BOARD\" mark \"$REPO\" <run> <ID>...` so the page marks those items while the run works. When the run ends, also when it fails or finds nothing to do, run `python3 \"$FACTORY_BOARD\" refresh`: it reads the boards again and the page follows.",
+    "instructions": "Each action starts one run of this plugin's `factory:factory` skill. Read that skill first and follow it as written: an action only fills the skill's inputs and changes none of its rules.\n\n- `build` {repo}: RUN=build, REPO=repo.\n- `review` {repo}: RUN=review, REPO=repo.\n- `ship` {repo, items}: RUN=ship, REPO=repo. The person ticked these items on the page and confirmed the list: that is the owner's word for exactly these items. Ship them and leave every other item in ready/ where it is. An item that is not in ready/ now is skipped; say so.\n- `clean` {repo?}: RUN=clean, for that repository, or without one for every repository under ROOT. As the skill says, list what can go and delete nothing until the person confirms in this chat.\n\nCONTACT is this chat: your reply is the skill's own messages and its summary, as long as they need to be. ROOT is `$FACTORY_ROOT` (configured in this plugin's settings, default `~/.factory`) and CODER is the skill's default, unless this chat has set others.\n\nNever write the page's state file yourself. As soon as a build, review or ship run has its lock and knows which item(s) it works on, run `FACTORY_ROOT=\"$ROOT\" python3 \"$FACTORY_BOARD\" mark \"$REPO\" <run> <ID>...` so the page marks those items while the run works. When the run ends, also when it fails or finds nothing to do, run `FACTORY_ROOT=\"$ROOT\" python3 \"$FACTORY_BOARD\" refresh`: it reads the boards again and the page follows.",
     "actions": [
       {
         "name": "refresh",
