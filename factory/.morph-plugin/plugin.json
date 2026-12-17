@@ -1,6 +1,7 @@
 {
   "name": "factory",
   "version": "0.1.2",
+  "capabilities": ["workspace"],
   "description": "The software factory, with its board as a page: every repository's items by stage, their threads, and build, review, ship and clean as buttons.",
   "skills": [
     "./morph/board/"
