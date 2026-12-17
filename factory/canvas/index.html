@@ -770,10 +770,17 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
 
   function drawTop(repo) {
     const parts = [];
-    if (repo && repo.drawn) {
-      const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
-      const cls = repo.note ? "stamp stale" : "stamp";
-      parts.push(`<time class="${cls}" title="${esc(tip)}">${esc(repo.drawn)}</time>`);
+    if (repo && (repo.synced || repo.note)) {
+      const stale = repo.note || repo.problem;
+      const when = repo.synced ? new Date(repo.synced * 1000) : null;
+      const stamp = when && when.toLocaleString(undefined, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+      const tip = [stale, when && "Last sync: " + when.toLocaleString()].filter(Boolean).join(" ");
+      const label = when ? (stale ? "Last sync " : "") + stamp : "Cached";
+      parts.push(`<span class="stamp${stale ? " stale" : ""}" title="${esc(tip)}">${esc(label)}</span>`);
+    } else if (repo && repo.drawn) {
+      parts.push(`<time class=stamp title="Updated ${esc(repo.drawn_full || repo.drawn)}">${esc(repo.drawn)}</time>`);
     }
     if (can("refresh")) {
       const spinning = busy === "refresh";
@@ -936,6 +943,7 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
   }
 
   function sendNow(action, args) {
+    if (action === "refresh") lastRequest = Date.now() / 1000;
     busy = action;
     busyRepo = (args && args.repo) || "";
     busyArgs = args || {};
@@ -1199,18 +1207,19 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
 
   // Keep the page current on open, on focus/visibility return, and every few minutes while shown;
   // local lock/worktree checks run quietly every few seconds with no network traffic.
-  const STALE = 120, EVERY = 180000, STATUS_EVERY = 6000;
+  const STALE = 120, RETRY = 60, STATUS_EVERY = 6000;
+  let lastRequest = 0;
   function refreshIfOld() {
     if (!can("refresh") || busy || document.visibilityState !== "visible") return;
     const at = (state && Number(state.at)) || 0;
-    if (Date.now() / 1000 - at > STALE) ask("refresh", {});
+    const age = repos().some((r) => r.note) ? RETRY : STALE;
+    if (Date.now() / 1000 - Math.max(at, lastRequest) >= age) ask("refresh", {});
   }
   function checkLocalStatus() {
     if (!can("status") || busy || document.visibilityState !== "visible" || !repos().length) return;
     ask("status", {});
   }
-  setInterval(refreshIfOld, EVERY);
-  setInterval(checkLocalStatus, STATUS_EVERY);
+  setInterval(() => { refreshIfOld(); checkLocalStatus(); }, STATUS_EVERY);
   document.addEventListener("visibilitychange", () => { refreshIfOld(); checkLocalStatus(); });
   addEventListener("focus", () => { refreshIfOld(); checkLocalStatus(); });
 

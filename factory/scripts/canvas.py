@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,12 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ITEM_ID = re.compile(r"^(?:[A-Z]+\d+|\d{4})$")
 BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 REVIEW_DIR = re.compile(r"^review-([A-Z]+\d+|\d{4})$")
+# Only the board reader can opt in, via its local proxy-repos file.
+GITHUB_ALL = "github.com/*"
+GITHUB_PREFIX = re.compile(
+    r"(?:https://github\.com(?::443)?/|git@github\.com:|ssh://git@(?:github\.com(?::22)?|ssh\.github\.com:443)/)",
+    re.IGNORECASE | re.ASCII,
+)
 # git asks gh for the token, for this command only, as the skill's own runs do.
 CREDENTIALS = ["-c", "credential.useHttpPath=true", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 MARK = ("/* board.py:CSS */", "/* end board.py:CSS */")
@@ -74,15 +81,27 @@ def current_session():
     return raw if raw and len(raw) <= 160 and not re.search(r"[\s\x00-\x1f\x7f]", raw) else ""
 
 
-def run(args, timeout=60):
+def run(args, timeout=60, *, proxied=False):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    if proxied:
+        # A board explicitly opted into a proxy must not silently bypass it.
+        env["NO_PROXY"] = env["no_proxy"] = ""
     try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=env)
-    except subprocess.TimeoutExpired:
-        return False, f"took more than {timeout}s"
+        # git can leave git-remote-https running after the parent times out.
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              errors="replace", env=env, start_new_session=True) as proc:
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.communicate()
+                return False, f"took more than {timeout}s"
     except OSError as err:
         return False, str(err)
-    return r.returncode == 0, (r.stderr or r.stdout).strip()
+    return proc.returncode == 0, (stdout if proc.returncode == 0 else stderr or stdout).strip()
 
 
 def repositories(root, data):
@@ -112,40 +131,107 @@ def run_clone(root, repo):
     return ""
 
 
-def fetch(root, data, repo):
+def proxy_repos(data):
+    """Exact OWNER/REPO entries or github.com/* for current and future GitHub boards."""
+    try:
+        with open(os.path.join(data, "proxy-repos"), encoding="utf-8") as f:
+            rules = (line.strip() for line in f)
+            return {rule.lower() for rule in rules if rule == GITHUB_ALL or NAME.fullmatch(rule)}
+    except FileNotFoundError:
+        return set()
+
+
+def fetch_problem(output):
+    """Classify errors without copying raw Git output (possibly a URL with credentials) to the page."""
+    text = output.lower()
+    if "couldn't find remote ref" in text:
+        return "stop", f"No {board.BOARD_BRANCH} branch."
+    if any(s in text for s in ("authentication failed", "could not read username", "repository not found",
+                               "permission denied", "returned error: 401", "returned error: 403")):
+        return "stop", "Check access to this repository."
+    if any(s in text for s in ("timed out", "took more than", "timeout")):
+        return "retry", "The board fetch timed out."
+    if any(s in text for s in ("could not resolve", "failed to connect", "connection reset", "early eof",
+                               "ssl_error_syscall", "empty reply", "unexpected disconnect", "http/2 stream",
+                               "returned error: 50", "connection refused", "network is unreachable")):
+        return "retry", "The connection failed."
+    return "offline", "Git could not refresh the board."
+
+
+def fetch(root, data, repo, rules=()):
     """Bring the plugin's clone of the board up to date. Returns (clone, problem, stale)."""
     clone = os.path.join(data, "boards", repo)
     local = run_clone(root, repo)
-    url = f"https://github.com/{repo}.git"
+    github_url = f"https://github.com/{repo}.git"
+    url = github_url
     if local:
-        ok, out = run(["git", "-C", local, "remote", "get-url", "origin"])
+        # Check opted-in remotes before insteadOf rewrites; leave other runs on their usual transport.
+        source = ["config", "--get", "remote.origin.url"] if rules else ["remote", "get-url", "origin"]
+        ok, out = run(["git", "-C", local, *source])
         if ok and out:
             url = out
+        elif rules:
+            return clone, "Could not read the run's repository URL.", ""
+    match = GITHUB_PREFIX.match(url)
+    proxied = repo.lower() in rules or (GITHUB_ALL in rules and match is not None)
+    if proxied:
+        path = url[match.end():].removesuffix("/").lower() if match else ""
+        if path not in (repo.lower(), repo.lower() + ".git"):
+            return clone, "The GitHub remote does not match this board.", ""
+        url = github_url
+
+    git = ["git", "-C", clone]
     if not os.path.isdir(os.path.join(clone, ".git")):
         os.makedirs(clone, exist_ok=True)
         run(["git", "init", "--quiet", clone])
-        run(["git", "-C", clone, "remote", "add", "origin", url])
+        ok, _ = run([*git, "remote", "add", "origin", url])
     else:
-        run(["git", "-C", clone, "remote", "set-url", "origin", url])
-    ref = f"+refs/heads/{board.BOARD_BRANCH}:refs/remotes/origin/{board.BOARD_BRANCH}"
-    ok, out = run(["git", "-C", clone, *CREDENTIALS, "fetch", "--quiet", "--no-tags", "origin", ref])
-    stale = ""
+        ok, _ = run([*git, "remote", "set-url", "origin", url])
     if not ok:
-        missing = "couldn't find remote ref" in out
-        # Without the network, show what the last run fetched.
-        if not missing and local:
-            ok, _ = run(["git", "-C", clone, "fetch", "--quiet", "--no-tags", local,
-                         f"+refs/remotes/origin/{board.BOARD_BRANCH}:refs/remotes/origin/{board.BOARD_BRANCH}"])
+        return clone, "Could not set the board's remote.", ""
+    target = f"refs/remotes/origin/{board.BOARD_BRANCH}"
+    ref = f"+refs/heads/{board.BOARD_BRANCH}:{target}"
+    warm, _ = run([*git, "show-ref", "--verify", "--quiet", target])
+    options = []
+    if proxied:
+        ok, effective = run([*git, "remote", "get-url", "--all", "origin"])
+        if not ok or effective != github_url:
+            return clone, "Could not verify the board's GitHub HTTPS destination.", ""
+        # Keep the proxy out of the clone's config, the command line and all other Git commands.
+        options = ["--config-env=remote.origin.proxy=FACTORY_BOARD_PROXY"]
+    cmd = [*git, *CREDENTIALS, *options, "fetch", "--quiet", "--no-tags", "origin", ref]
+    if proxied and not os.environ.get("FACTORY_BOARD_PROXY", "").strip():
+        problem = "The board proxy is not configured."
+    else:
+        for attempt in range(2):
+            ok, out = run(cmd, timeout=8 if warm else 20, proxied=proxied)
             if ok:
-                stale = "GitHub could not be reached: this is the board as the last run left it."
-        if not ok:
-            if missing:
-                return clone, f"No {board.BOARD_BRANCH} branch.", ""
-            last = out.splitlines()[-1] if out else "the fetch failed"
-            return clone, f"Could not read the board: {last[:200]}", ""
-    ok, out = run(["git", "-C", clone, "checkout", "--quiet", "--force", "--detach", f"origin/{board.BOARD_BRANCH}"])
+                problem = ""
+                break
+            kind, problem = fetch_problem(out)
+            if kind == "stop":
+                return clone, problem, ""
+            if kind != "retry" or attempt:
+                break
+            time.sleep(0.4)
+
+    stale = ""
+    if problem:
+        # A run's tracking ref can be much older. It must never replace the board's origin ref.
+        if warm:
+            stale = problem + " Showing the last synced board."
+        elif local:
+            fallback = "refs/factory/offline"
+            ok, _ = run([*git, "fetch", "--quiet", "--no-tags", local, f"+{target}:{fallback}"], timeout=4)
+            if not ok:
+                return clone, problem, ""
+            target = fallback
+            stale = problem + " Showing an unverified local run."
+        else:
+            return clone, problem, ""
+    ok, _ = run([*git, "checkout", "--quiet", "--force", "--detach", target])
     if not ok:
-        return clone, f"Could not check the board out: {out[:200]}", ""
+        return clone, "Could not check the board out.", ""
     return clone, "", stale
 
 
@@ -359,9 +445,18 @@ def refresh():
         runs = prune_runs(root, load_runs(data))
         save_runs(data, runs)
         repos = repositories(root, data)
+        rules = proxy_repos(data)
+        try:
+            with open(os.path.join(data, STATE), encoding="utf-8") as f:
+                synced = {r["repo"]: r.get("synced", 0) for r in json.load(f)["repos"]}
+        except (OSError, KeyError, ValueError, TypeError):
+            synced = {}
         with ThreadPoolExecutor(max_workers=6) as pool:
-            fetched = list(pool.map(lambda r: fetch(root, data, r), repos))
+            fetched = list(pool.map(lambda r: fetch(root, data, r, rules), repos))
         entries = [draw(root, r, *f, runs=runs) for r, f in zip(repos, fetched)]
+        for entry in entries:
+            failed = entry.get("note") or entry.get("problem")
+            entry["synced"] = synced.get(entry["repo"], 0) if failed else int(time.time())
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
         state = {"version": 1, "at": int(time.time()), "root": display_root(root), "repos": entries}
@@ -374,6 +469,8 @@ def refresh():
         print(f"No factory run folders under {state['root']}.")
     for e in entries:
         text = e.get("problem") or e.get("sum_tip") or re.sub(r"<[^>]+>", "", e["sum"])
+        if e.get("note"):
+            text += " — " + e["note"]
         print(f"{e['repo']}: {text}")
 
 
