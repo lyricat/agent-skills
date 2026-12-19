@@ -457,7 +457,11 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
   let state = null;         // what state.json holds
   let actions = [];         // the action names the Console lets this page ask for
   let chat = false;         // false when the page is open beside no chat: a run needs one
-  let chosen = "";          // OWNER/REPO shown, kept on this device
+  let saved = "";           // last explicit choice on this device
+  let manual = false;       // the user chose a board in this context
+  let contextKey = "";
+  let workspaceRepo = "";   // lowercase GitHub OWNER/REPO, if available
+  let chosen = "";          // board currently displayed
   let drawn = "";           // repo and rev of the board now in the page
   let waiting = false;      // a newer state came while a thread was open
   let busy = "";            // the action in flight at the Console
@@ -487,6 +491,30 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
   const repos = () => (state && Array.isArray(state.repos) ? state.repos : []);
   const current = () => repos().find((r) => r.repo === chosen) || repos()[0] || null;
   const picks = (repo) => { if (!picked.has(repo)) picked.set(repo, new Set()); return picked.get(repo); };
+
+  function updateContext(message) {
+    // Older hosts only send chat at init. A live detach sends an empty session.
+    const session = typeof message.session === "string" ? message.session : "";
+    chat = message.chat !== false && (message.session === undefined ? message.type === "init" : !!session);
+    const ws = chat && message.workspace;
+    const git = ws?.git;
+    const host = typeof git?.host === "string" ? git.host.toLowerCase() : "";
+    const repo = typeof git?.repo === "string" ? git.repo.toLowerCase() : "";
+    const key = JSON.stringify([session, chat, !!ws, ws?.name, ws?.dir, ws?.source, host, repo, git?.branch]);
+    if (key === contextKey) return false;
+    contextKey = key;
+    manual = false;
+    workspaceRepo = host === "github.com" && /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(repo) ? repo : "";
+    return true;
+  }
+
+  function selectBoard(all) {
+    if (!manual && workspaceRepo) {
+      const matches = all.filter((r) => typeof r.repo === "string" && r.repo.toLowerCase() === workspaceRepo);
+      if (matches.length === 1) return matches[0];
+    }
+    return all.find((r) => r.repo === saved) || all[0];
+  }
 
   // Reads [yours, agents, done] from either the current state format or an older cached state.json.
   function countsOf(repo) {
@@ -697,10 +725,23 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
   }
 
   // ---- Drawing ----
-  function render() {
+  function render(contextChanged = false) {
+    const all = repos(), repo = selectBoard(all);
+    const next = repo?.repo || "";
+    if (contextChanged || next !== chosen) {
+      // A pending click or open thread belongs to the board and chat that opened it.
+      queued = null;
+      if (contextChanged && !isBg(busy)) clearBusy();
+      waiting = false;
+      close();
+      closeMenu(true);
+      tooltip.hide();
+      showToast("");
+      chosen = next;
+      scrollTo(0, 0);
+    }
     if (opened) { waiting = true; return; }
     waiting = false;
-    const all = repos(), repo = current();
     drawTitle(all, repo);
 
     const sumEl = $("sum");
@@ -770,10 +811,17 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
 
   function drawTop(repo) {
     const parts = [];
-    if (repo && repo.drawn) {
-      const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
-      const cls = repo.note ? "stamp stale" : "stamp";
-      parts.push(`<time class="${cls}" title="${esc(tip)}">${esc(repo.drawn)}</time>`);
+    if (repo && (repo.synced || repo.note)) {
+      const stale = repo.note || repo.problem;
+      const when = repo.synced ? new Date(repo.synced * 1000) : null;
+      const stamp = when && when.toLocaleString(undefined, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+      const tip = [stale, when && "Last sync: " + when.toLocaleString()].filter(Boolean).join(" ");
+      const label = when ? (stale ? "Last sync " : "") + stamp : "Cached";
+      parts.push(`<span class="stamp${stale ? " stale" : ""}" title="${esc(tip)}">${esc(label)}</span>`);
+    } else if (repo && repo.drawn) {
+      parts.push(`<time class=stamp title="Updated ${esc(repo.drawn_full || repo.drawn)}">${esc(repo.drawn)}</time>`);
     }
     if (can("refresh")) {
       const spinning = busy === "refresh";
@@ -936,11 +984,12 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
   }
 
   function sendNow(action, args) {
+    if (action === "refresh") lastRequest = Date.now() / 1000;
     busy = action;
     busyRepo = (args && args.repo) || "";
     busyArgs = args || {};
     clearTimeout(busyTimer);
-    busyTimer = setTimeout(() => { busy = ""; busyRepo = ""; busyArgs = null; queued = null; redrawControls(); }, 150000);
+    busyTimer = setTimeout(() => { clearBusy(); queued = null; redrawControls(); }, 150000);
     if (action !== "status") redrawControls();
     post({ action, args: busyArgs });
   }
@@ -953,15 +1002,19 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
     decorate(current());
   }
 
-  function answered(message) {
-    const action = message.action;
-    if (action !== busy && busy) return;
-    const finishedRepo = busyRepo;
-    const finishedArgs = busyArgs;
+  function clearBusy() {
     busy = "";
     busyRepo = "";
     busyArgs = null;
     clearTimeout(busyTimer);
+  }
+
+  function answered(message) {
+    const action = message.action;
+    if (action !== busy) return;
+    const finishedRepo = busyRepo;
+    const finishedArgs = busyArgs;
+    clearBusy();
 
     if (message.ok) {
       if (action === "ship" && finishedRepo) picks(finishedRepo).clear();
@@ -970,9 +1023,7 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
         const session = typeof message.session === "string" ? message.session : "";
         started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now(), session, items });
       }
-    } else if (message.code === "busy") {
-      // Another action is still going at the Console.
-    } else if (message.code !== "cancelled" && action !== "status") {
+    } else if (!["busy", "cancelled", "context_changed"].includes(message.code) && action !== "status") {
       showToast(message.error || "The action was refused (" + (message.code || "failed") + ").");
     }
 
@@ -995,11 +1046,11 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
       closeMenu();
       const trigger = $("repo-btn");
       if (trigger) trigger.focus({ preventScroll: true });
-      if (next && next !== chosen) {
-        chosen = next;
-        post({ type: "ui_state", value: { repo: chosen } });
+      if (next) {
+        manual = true;
+        saved = next;
+        post({ type: "ui_state", value: { repo: saved } });
         render();
-        scrollTo(0, 0);
       }
       return;
     }
@@ -1199,18 +1250,19 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
 
   // Keep the page current on open, on focus/visibility return, and every few minutes while shown;
   // local lock/worktree checks run quietly every few seconds with no network traffic.
-  const STALE = 120, EVERY = 180000, STATUS_EVERY = 6000;
+  const STALE = 120, RETRY = 60, STATUS_EVERY = 6000;
+  let lastRequest = 0;
   function refreshIfOld() {
     if (!can("refresh") || busy || document.visibilityState !== "visible") return;
     const at = (state && Number(state.at)) || 0;
-    if (Date.now() / 1000 - at > STALE) ask("refresh", {});
+    const age = repos().some((r) => r.note) ? RETRY : STALE;
+    if (Date.now() / 1000 - Math.max(at, lastRequest) >= age) ask("refresh", {});
   }
   function checkLocalStatus() {
     if (!can("status") || busy || document.visibilityState !== "visible" || !repos().length) return;
     ask("status", {});
   }
-  setInterval(refreshIfOld, EVERY);
-  setInterval(checkLocalStatus, STATUS_EVERY);
+  setInterval(() => { refreshIfOld(); checkLocalStatus(); }, STATUS_EVERY);
   document.addEventListener("visibilitychange", () => { refreshIfOld(); checkLocalStatus(); });
   addEventListener("focus", () => { refreshIfOld(); checkLocalStatus(); });
 
@@ -1221,13 +1273,15 @@ button.live:where(:active,.is-pressed){transform:scale(.96);transition-duration:
     }
     if (!message || typeof message !== "object") return;
     if (message.type === "init") {
+      const first = !contextKey;
       actions = Array.isArray(message.actions) ? message.actions.map(String) : [];
-      chat = message.chat !== false;
       state = message.state && typeof message.state === "object" ? message.state : null;
       const kept = message.ui_state && typeof message.ui_state === "object" ? message.ui_state.repo : "";
-      if (typeof kept === "string") chosen = kept;
-      render();
-      refreshIfOld();
+      if (first && typeof kept === "string") saved = kept;
+      render(updateContext(message));
+      if (first) refreshIfOld();
+    } else if (message.type === "workspace") {
+      if (updateContext(message)) render(true);
     } else if (message.type === "state") {
       state = message.state && typeof message.state === "object" ? message.state : null;
       render();

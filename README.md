@@ -38,6 +38,7 @@
 - 对代理说 “factory clean”，它会列出 factory 在本机留下、可以删除的内容（临时目录和零散文件、已完成条目的 worktree 和已合并的本地分支、`/tmp` 中的残留、旧布局留下的目录）及其大小，经你确认后才删除。无法确认属于 factory 的 `/tmp` 文件和共享缓存不会列出。
 - 运行目录默认在 `~/.factory`。在任务中设置 `ROOT`（如 `/opt/factory`）可让本机所有用户共用同一套运行目录，一个用户的锁也会挡住其他用户对同一仓库的同类运行；需要一个共享的用户组，设置方法见 skill 中的 Shared root。
 - 在 Mister Morph 中可以把 `factory` 目录作为插件安装（`mistermorph plugins install ./factory`）：Console 里多一个看板页面，显示本机每个仓库的看板与条目讨论，提供刷新、build、review、ship（勾选 `ready/` 条目）和 clean 操作，并在正在运行的条目卡片上实时显示关联会话的状态（`Building` / `Reviewing` / `Shipping` / `Waiting`，点击可跳到对应会话）。页面状态由 [`canvas.py`](factory/scripts/canvas.py) 写入。
+- 在支持 `workspace` 权限的 Morph 中，切换对话或工作区时，看板会跟随当前 GitHub 仓库。只有一个看板与仓库的 `OWNER/REPO` 匹配时才会自动切换。手动选择会保留到下次切换对话或工作区；刷新不会覆盖你的选择。
 - 目标分支由 `.factory/factory.toml` 中的 `base` 决定，默认是 `master`。构建从这个分支开始，ship 也合并进这个分支。
 
 要让完成的条目合并进 `develop` 而不是 `master`，在该仓库看板的 `factory.toml` 中设置：
