@@ -12,7 +12,6 @@
 | [`ui-craft`](ui-craft/SKILL.md) | 打磨 Web 界面的细节：对齐设备像素的细线、平滑移动的选中高亮、渐隐的滚动边缘、菜单和对话框的进出动画、统一的控件高度、焦点环与性能。 |
 | [`optimize-tests`](optimize-tests/SKILL.md) | 剖析、加速和精简缓慢的测试套件与检查脚本：消除空等与重复建库、并行化检查管线、拆分串行长尾测试，并在保护核心契约的前提下裁剪低价值测试。 |
 | [`pwn-watch`](pwn-watch/SKILL.md) | 静态解析本地或远程仓库的 Go、Rust、npm/pnpm 依赖与声明运行时版本，对照 `pwn.watch` 检查活跃与历史漏洞及供应链投毒事件。 |
-| [`legion-13`](legion-13/README.md) | Legion 13 工作方式的 Skill 与 Mister Morph 插件：沿用 PCAK 任务账本（每个任务一个 worktree、与提交绑定的验证回执、唯一的合并闸门），附带看板页面、合并拦截钩子和六个角色。 |
 
 ### `review-code`
 
