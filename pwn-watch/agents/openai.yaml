@@ -1,0 +1,4 @@
+interface:
+  display_name: "pwn.watch Dependency Audit"
+  short_description: "Check Go, Rust, and npm/pnpm dependencies against pwn.watch"
+  default_prompt: "Use $pwn-watch to audit this repository's dependencies and declared runtime versions against live and historical incidents on https://pwn.watch/."

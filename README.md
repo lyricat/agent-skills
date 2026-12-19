@@ -11,6 +11,7 @@
 | [`factory`](factory/SKILL.md) | 用 `factory_board` 分支上 `.factory/` 目录中的 Markdown 文件管理功能和问题，由编码代理完成构建、审查和合并。 |
 | [`ui-craft`](ui-craft/SKILL.md) | 打磨 Web 界面的细节：对齐设备像素的细线、平滑移动的选中高亮、渐隐的滚动边缘、菜单和对话框的进出动画、统一的控件高度、焦点环与性能。 |
 | [`optimize-tests`](optimize-tests/SKILL.md) | 剖析、加速和精简缓慢的测试套件与检查脚本：消除空等与重复建库、并行化检查管线、拆分串行长尾测试，并在保护核心契约的前提下裁剪低价值测试。 |
+| [`pwn-watch`](pwn-watch/SKILL.md) | 静态解析本地或远程仓库的 Go、Rust、npm/pnpm 依赖与声明运行时版本，对照 `pwn.watch` 检查活跃与历史漏洞及供应链投毒事件。 |
 
 ### `review-code`
 
@@ -65,13 +66,22 @@ board = "web"                        # 默认值；web 由 board-pages.yml 发�
 
 常见技术栈（Go / PostgreSQL、前端与 NSH、Python / Node 校验脚本）的剖析命令与避坑指南见 [`stack-playbooks.md`](optimize-tests/references/stack-playbooks.md)。
 
+### `pwn-watch`
+
+- 支持本地目录及远程 Git 仓库（GitHub URL、`tree/<branch>` 链接或 `owner/repo[@ref]`，仅稀疏拉取依赖清单与 lockfile 并自动清理临时目录）。
+- 静态解析 Go（`go.mod` / `go.work` / `go.sum`，处理 `replace` 与 `/vN` 主版本模块路径）、Rust（`Cargo.lock` / `Cargo.toml` / `rust-toolchain*`）及 npm/pnpm 系列（`pnpm-lock.yaml` v5–v9、`package-lock.json`、`npm-shrinkwrap.json`、`package.json`、`.nvmrc` 等）的直接依赖、传递依赖与声明的 Go / Rust / Node.js / pnpm 版本，不执行任何包管理器安装钩子。
+- 对照 `https://pwn.watch/incidents.json` 与 `/i/{slug}.json` 同时检查 `live` 与 `closed` 状态的 `patch` 和 `supply-chain` 事件，并结合仓库代码核实触发条件与可达性。
+- 默认只读输出按风险排序的审计与修复建议报告，不修改项目文件。
+
+接口字段与各生态解析细则见 [`ecosystems-and-api.md`](pwn-watch/references/ecosystems-and-api.md)。
+
 ## 安装
 
 Codex 可以从 `~/.codex/skills` 加载个人 Skill。在本仓库根目录执行：
 
 ```bash
 mkdir -p ~/.codex/skills
-cp -R review-code simplify-code optimize-tests ~/.codex/skills/
+cp -R review-code simplify-code optimize-tests pwn-watch ~/.codex/skills/
 ```
 
 只需要其中一个 Skill 时，仅复制对应目录。
@@ -84,6 +94,8 @@ Codex 可以根据 Skill 的描述自动选择，也可以在提示词中显式�
 $review-code 审查当前工作区相对 master 的变更。
 
 $simplify-code 在不改变行为的前提下简化 src/example.go。
+
+$pwn-watch 检查当前仓库（或 owner/repo）的依赖有没有命中 pwn.watch 上的安全问题。
 ```
 
 更多格式与工作方式见 [Codex Skills 官方文档](https://developers.openai.com/plugins/concepts/skills)。
