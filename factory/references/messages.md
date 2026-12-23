@@ -7,7 +7,7 @@ Every message the manager sends, as a Markdown template: to the contact, and as 
 - `{name}` is replaced by its value. A line holding a placeholder with no value is dropped, such as `{link}` when the remote is not on GitHub.
 - A line starting `- ` under a heading such as "for each finding" is repeated, once per item.
 - Send ordinary Markdown. If the contact's tool refuses the markup, send the same text again as plain text.
-- Keep the owner's language: translate the template into the language of the owner's sections in the item.
+- Use only English or Japanese: translate the template into Japanese when the owner's sections in the item are in Japanese; otherwise send it in English. Never use any other language.
 - No secrets, tokens, machine paths or long logs. Quote at most one failing test line.
 
 Placeholders:

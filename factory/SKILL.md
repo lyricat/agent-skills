@@ -105,6 +105,7 @@ Copied from GitHub PR #53. Filter the list as I type; Esc clears it.
 - The first `# ` line is the title.
 - The thread is sections headed `## <name> · <YYYY-MM-DD HH:MM>`. Append sections at the end; never edit or remove an earlier one, nor anything outside the header. Times use `timezone`.
 - Only a line of that form starts a section. Every other line, Markdown headings included, belongs to the section above it. A `## ` line that starts with `factory` or a name in `owners` but is not of that form is a mistyped signature: the file does not parse.
+- Write item titles and sections in English or Japanese only; use no other language. Write all `factory` sections (plans, reports, reviews), coder reports, commit messages, summaries, contact messages and GitHub comments in English or Japanese too: use Japanese when the owner's sections in the item are in Japanese, and English otherwise (keeping header keys, section kinds and review fields such as `head:`, `verdict:`, `fix:` and `notes:` in English as shown). Do not move an existing item to `backlog/` for its language alone.
 - The manager signs its sections `factory`: `## factory · plan · <time>` for a plan, `## factory · review · <time>` for a review, and plain `## factory · <time>` for reports and moves.
 - `factory` is always a valid signer, whether or not `owners` lists it. Its sections are the manager's own record: follow its latest plan, its review's `fix:` list and its reports as written. They are not an owner's words, so they never change what a request means.
 

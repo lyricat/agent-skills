@@ -33,6 +33,7 @@
 ### `factory`
 
 - 每个条目是一个 Markdown 文件，所在的目录就是它的进度：`new/` → `review/` → `ready/` → `done/`。
+- 条目的标题和正文必须用英文或日文撰写，不允许使用其他语言；factory 写入的章节、提交说明、通知和评论也只使用英文或日文（日文条目用日文，其余统一用英文，不会仅因语言将已有条目退回 `backlog/`）。
 - build 构建 `new/` 中的一个条目并移入 `review/`；review 审查 `review/` 中的一个条目，没有 P0 或 P1 问题时移入 `ready/`，有问题且轮次低于 `max_rounds` 时退回 `new/`，由下一次 build 继续修复，达到上限后留在 `review/` 等所有者决定。
 - ship 在所有者确认后，或由定时任务（`ITEMS: auto`）自动处理 `ready/` 中审查仍然有效的条目：依次执行 `ship` 中的动作，默认是合并进目标分支、打新标签、推送目标分支，然后移入 `done/`。自动 ship 中合并冲突或测试失败的条目退回 `review/`。定时任务示例见 [`ship-cron.md`](factory/references/ship-cron.md)。
 - 对代理说 “factory clean”，它会列出 factory 在本机留下、可以删除的内容（临时目录和零散文件、已完成条目的 worktree 和已合并的本地分支、`/tmp` 中的残留、旧布局留下的目录）及其大小，经你确认后才删除。无法确认属于 factory 的 `/tmp` 文件和共享缓存不会列出。

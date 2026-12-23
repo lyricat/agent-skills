@@ -407,7 +407,7 @@ details .box, details .tablewrap { background: var(--bg); }
         <tbody>
           <tr><td>Edit the board</td><td>in the <code>factory_board</code> worktree; pull before, push after</td></tr>
           <tr><td>See what waits for you</td><td>the GitHub Pages site (<code>board = "web"</code>, <code>board-pages.yml</code>), <code>.factory/board.txt</code> (<code>board = "text"</code>), or <code>python3 board.py -o board.html</code> (<code>--text</code> for plain text): the items marked <i>Decide</i> or <i>Check</i></td></tr>
-          <tr><td>Add a feature or issue</td><td>a file in <code>.factory/new/</code>, push</td></tr>
+          <tr><td>Add a feature or issue</td><td>a file in <code>.factory/new/</code> (in English or Japanese), push</td></tr>
           <tr><td>Keep an idea for later</td><td>a file in <code>.factory/backlog/</code>, push; <code>git mv</code> it to <code>new/</code> when it should be built</td></tr>
           <tr><td>Fix after a P0/P1 review</td><td>a note at the end of its file, <code>git mv</code> it to <code>new/</code>, push</td></tr>
           <tr><td>Accept builds</td><td>tell the manager which <code>ready/</code> items are fine (or all); it merges, tags and pushes them</td></tr>
@@ -500,6 +500,7 @@ Round 1: the cache stays (icons.go:90).</span></pre>
         <li><b>Header</b><span>Between the <code>---</code> lines; the factory fills it in: the GitHub issue or PR it came from, its branch, the fix round. Leave it out when you write a new file.</span></li>
         <li><b>Title</b><span>The first <code>#</code> line: what you want.</span></li>
         <li><b>Conversation</b><span>Sections headed <code>## name · time</code>, added at the end, never edited. It replaces an issue tracker's comments: your request and notes, the plan, reports, reviews. Inside a section, write Markdown freely, headings included: only <code>## name · time</code> starts a new section.</span></li>
+        <li><b>Language</b><span>Write titles and sections in English or Japanese only; do not use other languages. The factory writes its sections and messages in Japanese when your sections are in Japanese, and in English otherwise.</span></li>
         <li><b>Plan</b><span>The build writes a <code>plan</code> section first: behaviour, design and invariants, scope, the decisions it took where the request was open, how it's checked. A fix round adds a new <code>plan</code> when findings expose a flawed local design. It's the brief the coder builds from, and in <code>done/</code> the file keeps the whole story.</span></li>
         <li><b>Your notes</b><span>Write <code>file:line: what to change</code> before you move an item back to <code>new/</code>. The next build fixes it on the same branch and answers each point.</span></li>
       </ul>
