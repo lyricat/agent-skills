@@ -5,7 +5,6 @@
     canvas.py status                   update active runs in state.json from local locks (no network)
     canvas.py observe                  bind the caller's session to a freshly touched local run
     canvas.py mark REPO RUN [ID...]    record which item(s) and session an active run works on
-    canvas.py page                     copy board.py's styles into canvas/index.html
 
 The page (canvas/index.html) shows the file state.json in the plugin's data folder
 ($MORPH_PLUGIN_DATA). `refresh` writes it: for each repository with run folders under
@@ -44,7 +43,6 @@ BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 REVIEW_DIR = re.compile(r"^review-([A-Z]+\d+|\d{4})$")
 # git asks gh for the token, for this command only, as the skill's own runs do.
 CREDENTIALS = ["-c", "credential.useHttpPath=true", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
-MARK = ("/* board.py:CSS */", "/* end board.py:CSS */")
 
 
 def plugin_data():
@@ -524,18 +522,8 @@ def mark(argv):
 
 
 def page():
-    """Keep the page's copy of the board's styles in step with board.py."""
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "canvas", "index.html")
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    a, b = text.find(MARK[0]), text.find(MARK[1])
-    if a < 0 or b < a:
-        sys.exit(f"canvas.py: {path} has no {MARK[0]} … {MARK[1]} block")
-    new = text[:a] + MARK[0] + board.CSS + text[b:]
-    if new != text:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(new)
-        print("canvas/index.html: styles updated")
+    """canvas/index.html carries its own Mister Morph visual design styles."""
+    print("canvas/index.html uses Mister Morph's visual system directly (independent of board.py CSS)")
 
 
 if __name__ == "__main__":
