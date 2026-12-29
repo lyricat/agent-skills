@@ -2,25 +2,25 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|bash",
         "hooks": [
           {
             "type": "command",
             "async": true,
             "timeout": 10,
-            "command": "root=\"${FACTORY_ROOT:-$HOME/.factory}\"; [ -d \"${root/#\\~/$HOME}\" ] && python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" observe >/dev/null 2>&1 || true"
+            "command": "in=$(cat); case \"$in\" in *.factory*|*FACTORY_ROOT*|*factory_board*|*FACTORY_BOARD*) root=\"${FACTORY_ROOT:-$HOME/.factory}\"; [ -d \"${root/#\\~/$HOME}\" ] && printf '%s' \"$in\" | python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" observe >/dev/null 2>&1 ;; esac; true"
           }
         ]
       }
     ],
-    "Stop": [
+    "TurnEnd": [
       {
         "hooks": [
           {
             "type": "command",
             "async": true,
-            "timeout": 10,
-            "command": "root=\"${FACTORY_ROOT:-$HOME/.factory}\"; [ -d \"${root/#\\~/$HOME}\" ] && python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" status >/dev/null 2>&1 || true"
+            "timeout": 15,
+            "command": "[ -f \"${MORPH_PLUGIN_DATA}/state.json\" ] && python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" turn-end >/dev/null 2>&1 || true"
           }
         ]
       }

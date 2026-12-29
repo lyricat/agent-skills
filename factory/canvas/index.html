@@ -1750,22 +1750,24 @@ button.live:where(:active, .is-pressed) {
 
   let state = null;         // what state.json holds
   let actions = [];         // the action names the Console lets this page ask for
-  let chat = false;         // false when the page is open beside no chat: a run needs one
+  let chat = false;         // true when open beside a conversation
+  let canOpenSession = false; // true when the host supports open_session navigation
   let chosen = "";          // OWNER/REPO shown, kept on this device
+  let workspaceRepo = "";   // OWNER/REPO from the adjacent chat's git workspace, when known
+  let workspaceApplied = false;
   let drawn = "";           // repo and rev of the board now in the page
   let waiting = false;      // a newer state came while a thread was open
-  let busy = "";            // the action in flight at the Console
-  let busyRepo = "";        // the repository busy was asked for
-  let busyArgs = null;      // the arguments busy was asked with
-  let busyTimer = 0;
-  let queued = null;        // {action, args} clicked while a background refresh/status was in flight
+  let reqSeq = 0;
+  const inFlight = new Map(); // reqId -> {action, repo, args, timer}
   let menuOpen = false;
   let menuHideTimer = 0;
   let toastTimer = 0;
   let toastHideTimer = 0;
+  let autoRefreshTimer = 0;
   let opened = null;        // the open thread
   let opener = null;        // the entry that opened it
-  let liveSessions = {};    // opaque session -> "running" | "waiting", pushed by the host
+  let liveSessions = {};    // opaque session -> "running" | "waiting" | "done" | "error" | "idle"
+  let prevLiveSessions = {};
   let sessionsAnswered = false;
   let watchedKey = "";
   const picked = new Map(); // repo -> Set of ready item IDs ticked
@@ -1777,10 +1779,39 @@ button.live:where(:active, .is-pressed) {
   const isBg = (name) => name === "refresh" || name === "status";
 
   const can = (name) => actions.includes(name);
-  const runs = (name) => chat && can(name);
+  const runs = (name) => can(name);
+  const hasAction = (name, repoName = "") =>
+    [...inFlight.values()].some((f) => f.action === name && (!repoName || f.repo === repoName));
+  const hasExclusive = () => [...inFlight.values()].some((f) => !isBg(f.action));
   const repos = () => (state && Array.isArray(state.repos) ? state.repos : []);
   const current = () => repos().find((r) => r.repo === chosen) || repos()[0] || null;
   const picks = (repo) => { if (!picked.has(repo)) picked.set(repo, new Set()); return picked.get(repo); };
+
+  function syncWorkspaceContext(ctx) {
+    if (!chat) return false;
+    const raw = ctx && ctx.workspace && ctx.workspace.git && typeof ctx.workspace.git.repo === "string"
+      ? ctx.workspace.git.repo.trim()
+      : "";
+    if (!raw) return false;
+    if (raw.toLowerCase() !== workspaceRepo.toLowerCase()) {
+      workspaceRepo = raw;
+      workspaceApplied = false;
+    }
+    return applyPendingWorkspaceRepo();
+  }
+
+  function applyPendingWorkspaceRepo() {
+    if (!chat || !workspaceRepo || workspaceApplied) return false;
+    const list = repos();
+    if (!list.length) return false;
+    workspaceApplied = true;
+    const match = list.find((r) => typeof r.repo === "string" && r.repo.toLowerCase() === workspaceRepo.toLowerCase());
+    if (match && match.repo !== chosen) {
+      chosen = match.repo;
+      return true;
+    }
+    return false;
+  }
 
   // Reads [yours, agents, done] from either the current state format or an older cached state.json.
   function countsOf(repo) {
@@ -1815,11 +1846,39 @@ button.live:where(:active, .is-pressed) {
     for (const rec of started.values()) {
       if (rec && rec.session) keys.add(rec.session);
     }
-    const list = [...keys].slice(0, 32);
+    const list = [...keys].slice(0, 128);
     const sig = list.slice().sort().join("\n");
     if (sig === watchedKey) return;
     watchedKey = sig;
     post({ type: "watch", sessions: list });
+  }
+
+  function formatSpend(usage) {
+    if (!usage || typeof usage !== "object") return "";
+    const cost = Number(usage.cost_usd) || 0;
+    if (cost >= 0.005) return "$" + cost.toFixed(2);
+    if (cost > 0) return "$" + cost.toFixed(4);
+    const tok = Number(usage.total_tokens) || 0;
+    if (tok >= 1000) return (tok / 1000).toFixed(1).replace(/\.0$/, "") + "k tok";
+    if (tok > 0) return tok + " tok";
+    return "";
+  }
+
+  function liveTipText(info, baseLabel, linkable) {
+    let text = baseLabel;
+    if (info && info.mode === "waiting") {
+      const prefix = info.waiting_kind === "approval"
+        ? "Waiting for approval"
+        : info.waiting_kind === "question"
+          ? "Waiting for answer"
+          : "Waiting for you";
+      const summary = typeof info.ask_summary === "string" ? info.ask_summary.trim() : "";
+      text = summary ? `${prefix}: ${summary}` : prefix;
+    }
+    const spend = info ? formatSpend(info.usage) : "";
+    if (spend) text += ` · ${spend}`;
+    if (linkable) text += " · open conversation";
+    return text;
   }
 
   // Active runs of a repository, reconciled against live session states when bound to a session.
@@ -1840,10 +1899,13 @@ button.live:where(:active, .is-pressed) {
         const st = liveSessions[session];
         if (st === "waiting") mode = "waiting";
         else if (st === "running") mode = "running";
-        else if (sessionsAnswered && nowSec - (Number(a.since) || 0) > 8) continue; // session ended
+        else if (sessionsAnswered && nowSec - (Number(a.since) || 0) > 8) continue; // session settled
       }
       const items = Array.isArray(a.items) ? a.items.map(String) : [];
-      byRun.set(a.run, { run: a.run, items, session, mode });
+      const waiting_kind = typeof a.waiting_kind === "string" ? a.waiting_kind : "";
+      const ask_summary = typeof a.ask_summary === "string" ? a.ask_summary : "";
+      const usage = a.usage && typeof a.usage === "object" ? a.usage : null;
+      byRun.set(a.run, { run: a.run, items, session, mode, waiting_kind, ask_summary, usage });
     }
 
     const at = (state && Number(state.at)) || 0;
@@ -1852,20 +1914,21 @@ button.live:where(:active, .is-pressed) {
       const rec = started.get(key);
       if (!rec) continue;
       const ageMs = Date.now() - rec.wall;
-      const sessionStopped = rec.session && sessionsAnswered && ageMs > 8000 && !liveSessions[rec.session];
+      const st = rec.session ? liveSessions[rec.session] : "";
+      const sessionStopped = rec.session && sessionsAnswered && ageMs > 8000 && st !== "running" && st !== "waiting";
       const boardMovedOn = at > rec.at && ageMs > 8000 && !byRun.has(run);
       if (sessionStopped || boardMovedOn || ageMs > 600000) {
         started.delete(key);
         continue;
       }
       if (!byRun.has(run)) {
-        const mode = rec.session && liveSessions[rec.session] === "waiting" ? "waiting" : "running";
-        byRun.set(run, { run, items: rec.items || [], session: rec.session || "", mode });
+        const mode = st === "waiting" ? "waiting" : "running";
+        byRun.set(run, { run, items: rec.items || [], session: rec.session || "", mode, waiting_kind: "", ask_summary: "", usage: null });
       } else {
         const cur = byRun.get(run);
         if (!cur.session && rec.session) {
           cur.session = rec.session;
-          if (liveSessions[rec.session] === "waiting") cur.mode = "waiting";
+          if (st === "waiting") cur.mode = "waiting";
         }
         if (!cur.items.length && rec.items && rec.items.length) cur.items = rec.items;
       }
@@ -1884,12 +1947,12 @@ button.live:where(:active, .is-pressed) {
     const waiting = info.mode === "waiting";
     const cls = waiting ? "live wait" : info.run === "ship" ? "live ship" : "live";
     const mark = waiting ? "<span class=pdot aria-hidden=true></span>" : "<span class=smark aria-hidden=true></span>";
-    const label = waiting ? "Waiting for you" : `${RUN_ING[info.run]} now`;
-    if (info.session && chat) {
-      const tip = `${label} · open conversation`;
+    const linkable = Boolean(info.session && canOpenSession);
+    const tip = liveTipText(info, `${RUN_ING[info.run]} now`, linkable);
+    if (linkable) {
       return `<button type=button class="${cls}" data-session="${esc(info.session)}" title="${esc(tip)}" aria-label="${esc(tip)}">${mark}</button>`;
     }
-    return `<span class="${cls}" title="${esc(label)}" role="img" aria-label="${esc(label)}">${mark}</span>`;
+    return `<span class="${cls}" title="${esc(tip)}" role="img" aria-label="${esc(tip)}">${mark}</span>`;
   }
 
   function beamCanvasHTML(tone, radius = 8, maxLen = 110) {
@@ -1897,9 +1960,7 @@ button.live:where(:active, .is-pressed) {
   }
 
   function isActionPending(repoName, run) {
-    if (busy === run && (!repoName || busyRepo === repoName)) return true;
-    if (queued && queued.action === run && (!repoName || (queued.args && queued.args.repo) === repoName)) return true;
-    return false;
+    return hasAction(run, repoName);
   }
 
   // ---- Toast (errors only; never shifts board layout) ----
@@ -2049,7 +2110,7 @@ button.live:where(:active, .is-pressed) {
       return;
     }
     if (repo) { box.innerHTML = ""; return; }
-    if (busy === "refresh") {
+    if (hasAction("refresh")) {
       box.innerHTML = `<svg class="lspin spin" viewBox="0 0 16 16" aria-label="Loading boards"><circle cx=8 cy=8 r=5.5 stroke-opacity=.22 /><path d="M13.5 8A5.5 5.5 0 0 0 8 2.5"/></svg>`;
       return;
     }
@@ -2073,14 +2134,13 @@ button.live:where(:active, .is-pressed) {
       parts.push(`<time class="${cls}" title="${esc(tip)}">${esc(repo.drawn)}</time>`);
     }
     if (can("refresh")) {
-      const spinning = busy === "refresh";
-      const otherBusy = busy && !isBg(busy);
+      const spinning = hasAction("refresh");
       const tip = spinning ? "Refreshing…" : "Refresh";
-      parts.push(`<button type=button class=ibtn data-act=refresh aria-label="${tip}" title="${tip}"${spinning ? " aria-busy=true" : ""}${otherBusy ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_REFRESH}</button>`);
+      parts.push(`<button type=button class=ibtn data-act=refresh aria-label="${tip}" title="${tip}"${spinning ? " aria-busy=true disabled" : ""}>${spinning ? ICON_SPIN : ICON_REFRESH}</button>`);
     }
     if (runs("clean") && repos().length) {
       const spinning = isActionPending("", "clean");
-      const locked = busy && !isBg(busy) && busy !== "clean";
+      const locked = hasExclusive() && !spinning;
       const tip = spinning ? "Starting clean up…" : "Clean up leftovers";
       parts.push(`<button type=button class=ibtn data-act=clean aria-label="Clean up" title="${tip}"${spinning ? " aria-busy=true" : ""}${locked ? " disabled" : ""}>${spinning ? ICON_SPIN : ICON_CLEAN}</button>`);
     }
@@ -2149,7 +2209,7 @@ button.live:where(:active, .is-pressed) {
     }
 
     const mine = picks(repo.repo);
-    const ready = [...document.querySelectorAll('.item[data-folder="ready"]')].filter((li) => /^[A-Z]+\d+$/.test(li.dataset.id));
+    const ready = [...document.querySelectorAll('.item[data-folder="ready"]')].filter((li) => /^(?:[A-Z]+\d+|\d{4})$/.test(li.dataset.id));
     const there = new Set(ready.map((li) => li.dataset.id));
     for (const id of [...mine]) if (!there.has(id)) mine.delete(id);
 
@@ -2178,7 +2238,7 @@ button.live:where(:active, .is-pressed) {
       st.querySelector(".head").after(div);
     };
     const count = (stage) => document.querySelectorAll(`.item[data-folder="${stage}"]`).length;
-    const otherLocked = (run) => (busy && !isBg(busy) && busy !== run) || (queued && queued.action !== run);
+    const otherLocked = (run) => hasExclusive() && !hasAction(run, repo.repo);
 
     const cardShown = (stage, info) =>
       Boolean(info && Array.isArray(info.items) && info.items.some((id) => document.querySelector(`.item[data-folder="${stage}"][data-id="${CSS.escape(id)}"]`)));
@@ -2190,10 +2250,10 @@ button.live:where(:active, .is-pressed) {
         return `<button type=button class=chip disabled><span>${esc(label)}</span></button>`;
       }
       const wait = info && info.mode === "waiting";
-      const session = info && info.session && chat ? info.session : "";
+      const session = info && info.session && canOpenSession ? info.session : "";
       const cls = `chip running${extraCls ? " " + extraCls : ""}${wait ? " wait" : ""}`;
-      const baseTip = pending ? `Starting ${run}…` : wait ? "Waiting for you" : `${RUN_LABEL[run]} running`;
-      const tip = session ? `${baseTip} · open conversation` : baseTip;
+      const baseTip = pending ? `Starting ${run}…` : `${RUN_LABEL[run]} running`;
+      const tip = pending ? (session ? `${baseTip} · open conversation` : baseTip) : liveTipText(info, baseTip, Boolean(session));
       const attr = session ? ` data-session="${esc(session)}"` : " disabled";
       const inner = wait
         ? `<span class=pdot aria-hidden=true></span><span>${esc(label)}</span>`
@@ -2238,25 +2298,24 @@ button.live:where(:active, .is-pressed) {
   function ask(action, args) {
     if (!can(action)) return;
     if (isBg(action)) {
-      if (busy) return;
-    } else if (isBg(busy)) {
-      queued = { action, args: args || {} };
-      redrawControls();
-      return;
-    } else if (busy) {
+      if (hasAction(action)) return;
+      if (action === "status" && (hasAction("refresh") || hasExclusive())) return;
+    } else if (hasExclusive()) {
       return;
     }
     sendNow(action, args || {});
   }
 
   function sendNow(action, args) {
-    busy = action;
-    busyRepo = (args && args.repo) || "";
-    busyArgs = args || {};
-    clearTimeout(busyTimer);
-    busyTimer = setTimeout(() => { busy = ""; busyRepo = ""; busyArgs = null; queued = null; redrawControls(); }, 150000);
+    const reqId = "f" + (++reqSeq);
+    const payload = args || {};
+    const repoName = (payload && payload.repo) || "";
+    const timer = setTimeout(() => {
+      if (inFlight.delete(reqId)) redrawControls();
+    }, 150000);
+    inFlight.set(reqId, { action, repo: repoName, args: payload, timer });
     if (action !== "status") redrawControls();
-    post({ action, args: busyArgs });
+    post({ action, args: payload, req_id: reqId });
   }
 
   function redrawControls() {
@@ -2267,36 +2326,49 @@ button.live:where(:active, .is-pressed) {
     decorate(current());
   }
 
+  function resolveLaunchedSession(action, repoName, directSession) {
+    if (typeof directSession === "string" && directSession) return directSession;
+    const ll = state && state.last_launched;
+    if (!ll || typeof ll !== "object") return "";
+    if (ll.action !== action) return "";
+    if (repoName && ll.repo && ll.repo !== repoName) return "";
+    if (Date.now() / 1000 - (Number(ll.at) || 0) > 60) return "";
+    return typeof ll.session === "string" ? ll.session : "";
+  }
+
   function answered(message) {
     const action = message.action;
-    if (action !== busy && busy) return;
-    const finishedRepo = busyRepo;
-    const finishedArgs = busyArgs;
-    busy = "";
-    busyRepo = "";
-    busyArgs = null;
-    clearTimeout(busyTimer);
+    let key = typeof message.req_id === "string" || typeof message.req_id === "number" ? String(message.req_id) : "";
+    let rec = key ? inFlight.get(key) : null;
+    if (!rec) {
+      for (const [k, v] of inFlight.entries()) {
+        if (v.action === action) { key = k; rec = v; break; }
+      }
+    }
+    if (!rec && inFlight.size) return;
+    const finishedRepo = rec ? rec.repo : "";
+    const finishedArgs = rec ? rec.args : null;
+    if (rec) {
+      clearTimeout(rec.timer);
+      inFlight.delete(key);
+    }
 
     if (message.ok) {
+      const session = resolveLaunchedSession(action, finishedRepo, message.session);
       if (action === "ship" && finishedRepo) picks(finishedRepo).clear();
       if ((action === "build" || action === "review" || action === "ship") && finishedRepo) {
         const items = action === "ship" && finishedArgs && Array.isArray(finishedArgs.items) ? finishedArgs.items : [];
-        const session = typeof message.session === "string" ? message.session : "";
         started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now(), session, items });
+      } else if (action === "clean" && session && canOpenSession) {
+        post({ type: "open_session", session });
       }
     } else if (message.code === "busy") {
-      // Another action is still going at the Console.
+      // Another exclusive action is still going at the Console.
     } else if (message.code !== "cancelled" && action !== "status") {
       showToast(message.error || "The action was refused (" + (message.code || "failed") + ").");
     }
 
-    if (queued) {
-      const next = queued;
-      queued = null;
-      sendNow(next.action, next.args);
-      return;
-    }
-    if (action !== "status" || queued) redrawControls();
+    if (action !== "status") redrawControls();
   }
 
   document.addEventListener("click", (event) => {
@@ -2517,13 +2589,22 @@ button.live:where(:active, .is-pressed) {
   // Keep the page current on open, on focus/visibility return, and every few minutes while shown;
   // local lock/worktree checks run quietly every few seconds with no network traffic.
   const STALE = 120, EVERY = 180000, STATUS_EVERY = 6000;
+  function scheduleAutoRefresh(delayMs = 700) {
+    clearTimeout(autoRefreshTimer);
+    autoRefreshTimer = setTimeout(() => {
+      autoRefreshTimer = 0;
+      if (can("refresh") && !hasAction("refresh") && document.visibilityState === "visible") {
+        ask("refresh", {});
+      }
+    }, delayMs);
+  }
   function refreshIfOld() {
-    if (!can("refresh") || busy || document.visibilityState !== "visible") return;
+    if (!can("refresh") || hasAction("refresh") || document.visibilityState !== "visible") return;
     const at = (state && Number(state.at)) || 0;
     if (Date.now() / 1000 - at > STALE) ask("refresh", {});
   }
   function checkLocalStatus() {
-    if (!can("status") || busy || document.visibilityState !== "visible" || !repos().length) return;
+    if (!can("status") || document.visibilityState !== "visible" || !repos().length) return;
     ask("status", {});
   }
   setInterval(refreshIfOld, EVERY);
@@ -2544,18 +2625,36 @@ button.live:where(:active, .is-pressed) {
     if (message.type === "init") {
       actions = Array.isArray(message.actions) ? message.actions.map(String) : [];
       chat = message.chat !== false;
+      canOpenSession = typeof message.can_open_session === "boolean" ? message.can_open_session : chat;
       state = message.state && typeof message.state === "object" ? message.state : null;
       const kept = message.ui_state && typeof message.ui_state === "object" ? message.ui_state.repo : "";
       if (typeof kept === "string") chosen = kept;
+      if (message.context) syncWorkspaceContext(message.context);
       render();
       refreshIfOld();
     } else if (message.type === "state") {
       state = message.state && typeof message.state === "object" ? message.state : null;
+      applyPendingWorkspaceRepo();
       render();
+    } else if (message.type === "context_changed") {
+      if (syncWorkspaceContext(message.context)) {
+        render();
+        scrollTo(0, 0);
+      }
     } else if (message.type === "sessions") {
-      liveSessions = message.sessions && typeof message.sessions === "object" ? message.sessions : {};
+      const nextSessions = message.sessions && typeof message.sessions === "object" ? message.sessions : {};
+      let settledAny = false;
+      for (const [sess, prev] of Object.entries(prevLiveSessions)) {
+        if ((prev === "running" || prev === "waiting") && nextSessions[sess] !== "running" && nextSessions[sess] !== "waiting") {
+          settledAny = true;
+          break;
+        }
+      }
+      prevLiveSessions = { ...nextSessions };
+      liveSessions = nextSessions;
       sessionsAnswered = true;
       redrawControls();
+      if (settledAny) scheduleAutoRefresh(700);
     } else if (message.type === "action") {
       answered(message);
     }

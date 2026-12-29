@@ -4,6 +4,8 @@
     canvas.py refresh                  read every repository's board and write the page's state
     canvas.py status                   update active runs in state.json from local locks (no network)
     canvas.py observe                  bind the caller's session to a freshly touched local run
+    canvas.py turn-end                 record TurnEnd waiting summary, usage, and completion state
+    canvas.py launch                   spawn a dedicated Console conversation for build/review/ship/clean
     canvas.py mark REPO RUN [ID...]    record which item(s) and session an active run works on
 
 The page (canvas/index.html) shows the file state.json in the plugin's data folder
@@ -33,10 +35,12 @@ import board  # noqa: E402
 
 STATE = "state.json"
 RUNS_FILE = "runs.json"
-# The Console reads a state of at most 256 KB; threads are left out to stay under this.
-BUDGET = 236 * 1024
+# The Console reads a state of at most 1 MB; threads are packed or left out to stay under this.
+BUDGET = 950 * 1024
 RUNS = ("build", "review", "ship")
-LOCK_FRESH = 600  # a run touches its lock at each step; one older than this is abandoned
+LAUNCH_ACTIONS = ("build", "review", "ship", "clean")
+LOCK_FRESH = 600   # a run touches its lock at each step; one older than this is abandoned
+LAUNCH_GRACE = 90  # seconds a newly spawned topic stays visible before creating its run lock
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ITEM_ID = re.compile(r"^(?:[A-Z]+\d+|\d{4})$")
 BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -50,6 +54,14 @@ def plugin_data():
     if not data:
         sys.exit("canvas.py: MORPH_PLUGIN_DATA is not set; this runs as the factory plugin of Mister Morph")
     return data
+
+
+def plugin_root():
+    return os.environ.get("MORPH_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def plugin_name():
+    return (os.environ.get("MORPH_PLUGIN_NAME") or "factory").strip() or "factory"
 
 
 def factory_root():
@@ -66,10 +78,30 @@ def run_root(root, rec):
     return os.path.expanduser(custom) if custom else root
 
 
-def current_session():
-    """The host's opaque session identifier, kept as given without inspecting its format."""
-    raw = (os.environ.get("MISTERMORPH_SESSION_ID") or "").strip()
+def clean_session_id(value):
+    raw = str(value or "").strip()
     return raw if raw and len(raw) <= 160 and not re.search(r"[\s\x00-\x1f\x7f]", raw) else ""
+
+
+def current_session(fallback=""):
+    """The host's opaque session identifier, kept as given without inspecting its format."""
+    return clean_session_id(os.environ.get("MISTERMORPH_SESSION_ID")) or clean_session_id(fallback)
+
+
+def read_stdin_json(limit=4 * 1024 * 1024):
+    if sys.stdin.isatty():
+        return None
+    try:
+        raw = sys.stdin.read(limit)
+    except OSError:
+        return None
+    if not raw.strip():
+        return None
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return {}
+    return obj if isinstance(obj, dict) else {}
 
 
 def run(args, timeout=60):
@@ -81,6 +113,17 @@ def run(args, timeout=60):
     except OSError as err:
         return False, str(err)
     return r.returncode == 0, (r.stderr or r.stdout).strip()
+
+
+def run_stdout(args, timeout=25):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return False, "", f"took more than {timeout}s"
+    except OSError as err:
+        return False, "", str(err)
+    return r.returncode == 0, (r.stdout or "").strip(), (r.stderr or r.stdout or "").strip()
 
 
 def repositories(root, data):
@@ -229,8 +272,51 @@ def save_runs(data, runs):
     os.replace(tmp, os.path.join(data, RUNS_FILE))
 
 
+def load_state_or_seed(data, root):
+    for path in (os.path.join(data, STATE), os.path.join(plugin_root(), "canvas", STATE)):
+        try:
+            with open(path, encoding="utf-8") as f:
+                obj = json.load(f)
+                if isinstance(obj, dict) and isinstance(obj.get("repos"), list):
+                    return obj
+        except (OSError, ValueError):
+            pass
+    return {"version": 1, "at": 0, "root": display_root(root), "repos": []}
+
+
+def lock_or_launch_state(run_dir, raw_rec, now):
+    """Return (is_live, mtime_or_launched, has_lock) for a run directory and its metadata record."""
+    try:
+        mtime = os.stat(os.path.join(run_dir, "lock")).st_mtime
+        if -60 <= now - mtime < LOCK_FRESH:
+            return True, mtime, True
+    except OSError:
+        pass
+    if isinstance(raw_rec, dict) and not raw_rec.get("locked") and not raw_rec.get("ended"):
+        launched = raw_rec.get("launched")
+        if isinstance(launched, (int, float)) and -5 <= now - launched < LAUNCH_GRACE:
+            return True, float(launched), False
+    return False, 0.0, False
+
+
+def clean_usage(raw):
+    if not isinstance(raw, dict):
+        return None
+    tokens = int(raw.get("total_tokens") or 0)
+    try:
+        cost = float(raw.get("cost_usd") or 0.0)
+    except (TypeError, ValueError):
+        cost = 0.0
+    if tokens <= 0 and cost <= 0:
+        return None
+    out = {"total_tokens": max(0, tokens)}
+    if cost > 0:
+        out["cost_usd"] = round(cost, 6)
+    return out
+
+
 def active_runs(root, repo, runs=None, prefix="FT", fallback_root=""):
-    """Return (running_kinds, active_entries) for fresh locks under root/repo."""
+    """Return (running_kinds, active_entries) for fresh locks or newly spawned runs under root/repo."""
     now = time.time()
     kinds, active = [], []
     runs = runs or {}
@@ -238,22 +324,28 @@ def active_runs(root, repo, runs=None, prefix="FT", fallback_root=""):
     for r in RUNS:
         raw_rec = runs.get(f"{repo}:{r}")
         run_dir = os.path.join(run_root(base_root, raw_rec), repo, r)
-        try:
-            mtime = os.stat(os.path.join(run_dir, "lock")).st_mtime
-        except OSError:
-            continue
-        if not (-60 <= now - mtime < LOCK_FRESH):
+        is_live, ts, has_lock = lock_or_launch_state(run_dir, raw_rec, now)
+        if not is_live:
             continue
         kinds.append(r)
-        rec = raw_rec if isinstance(raw_rec, dict) and raw_rec.get("at", 0) >= mtime - LOCK_FRESH else {}
+        rec = raw_rec if isinstance(raw_rec, dict) and raw_rec.get("at", 0) >= ts - LOCK_FRESH else {}
         items = [normalize_item_id(str(x), prefix) for x in rec.get("items", []) if ITEM_ID.match(str(x))]
-        if not items:
+        if not items and has_lock:
             items = detect_run_items(run_dir, r, now, prefix)
-        session = str(rec.get("session") or "").strip()
-        since = int(rec.get("at") or mtime)
+        session = clean_session_id(rec.get("session"))
+        since = int(rec.get("at") or ts)
         item_entry = {"run": r, "items": items, "since": since}
         if session:
             item_entry["session"] = session
+        waiting_kind = str(rec.get("waiting_kind") or "").strip()
+        if waiting_kind in ("approval", "question"):
+            item_entry["waiting_kind"] = waiting_kind
+        ask_summary = str(rec.get("ask_summary") or "").strip()
+        if ask_summary:
+            item_entry["ask_summary"] = ask_summary[:240]
+        usage = clean_usage(rec.get("usage"))
+        if usage:
+            item_entry["usage"] = usage
         active.append(item_entry)
     return kinds, active
 
@@ -265,11 +357,15 @@ def prune_runs(root, runs):
         repo, sep, kind = key.partition(":")
         if not sep or kind not in RUNS or not NAME.match(repo):
             continue
-        try:
-            if -60 <= now - os.stat(os.path.join(run_root(root, val), repo, kind, "lock")).st_mtime < LOCK_FRESH:
-                kept[key] = val
-        except OSError:
-            pass
+        run_dir = os.path.join(run_root(root, val), repo, kind)
+        is_live, _, has_lock = lock_or_launch_state(run_dir, val, now)
+        if not is_live:
+            continue
+        if isinstance(val, dict) and has_lock and not val.get("locked"):
+            val = dict(val)
+            val["locked"] = True
+            val.pop("launched", None)
+        kept[key] = val
     return kept
 
 
@@ -354,6 +450,7 @@ def refresh():
     os.makedirs(os.path.join(data, "boards"), exist_ok=True)
     with open(os.path.join(data, "boards", ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # one refresh at a time: they share the clones
+        prev = load_state_or_seed(data, root)
         runs = prune_runs(root, load_runs(data))
         save_runs(data, runs)
         repos = repositories(root, data)
@@ -363,6 +460,9 @@ def refresh():
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
         state = {"version": 1, "at": int(time.time()), "root": display_root(root), "repos": entries}
+        last_launched = prev.get("last_launched")
+        if isinstance(last_launched, dict) and time.time() - float(last_launched.get("at") or 0) < 300:
+            state["last_launched"] = last_launched
         fit(state)
         for e in entries:
             body = json.dumps([e.get("line"), e.get("details"), e.get("threads"), e.get("problem")], ensure_ascii=False)
@@ -375,13 +475,7 @@ def refresh():
         print(f"{e['repo']}: {text}")
 
 
-def sync_status_locked(root, data, runs):
-    path = os.path.join(data, STATE)
-    try:
-        with open(path, encoding="utf-8") as f:
-            state = json.load(f)
-    except (OSError, ValueError):
-        return False
+def apply_runs_to_state(state, root, runs):
     if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
         return False
     state_root = os.path.expanduser(str(state.get("root") or "").strip())
@@ -395,7 +489,34 @@ def sync_status_locked(root, data, runs):
             entry["running"] = kinds
             entry["active"] = active
             changed = True
-    if changed:
+    return changed
+
+
+def sync_status_locked(root, data, runs, force_write=False, extra_fields=None):
+    path = os.path.join(data, STATE)
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            if not force_write:
+                return False
+            state = load_state_or_seed(data, root)
+    else:
+        if not force_write:
+            return False
+        state = load_state_or_seed(data, root)
+    if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
+        if not force_write:
+            return False
+        state = {"version": 1, "at": 0, "root": display_root(root), "repos": []}
+    changed = apply_runs_to_state(state, root, runs)
+    if extra_fields:
+        for k, v in extra_fields.items():
+            if state.get(k) != v:
+                state[k] = v
+                changed = True
+    if changed or force_write:
         write_state(data, state)
     return changed
 
@@ -416,19 +537,10 @@ def status():
 
 def hook_command_text():
     """Command and working directory from a PostToolUse hook JSON on stdin, or None without stdin."""
-    if sys.stdin.isatty():
+    obj = read_stdin_json()
+    if obj is None:
         return None
-    try:
-        raw = sys.stdin.read(4 * 1024 * 1024)
-    except OSError:
-        return None
-    if not raw.strip():
-        return None
-    try:
-        obj = json.loads(raw)
-    except ValueError:
-        return ""
-    if not isinstance(obj, dict):
+    if not obj:
         return ""
     parts = [str(obj.get("cwd") or "")]
     ti = obj.get("tool_input")
@@ -493,11 +605,213 @@ def observe():
                         rec.setdefault("items", [])
                         rec["session"] = session
                         rec["at"] = int(mtime)
+                        rec["locked"] = True
                         runs[key] = rec
                         dirty = True
         if dirty:
             save_runs(data, runs)
         sync_status_locked(root, data, runs)
+
+
+def turn_end():
+    """Update waiting summary, cumulative usage, and completion status on TurnEnd."""
+    data = plugin_data()
+    if not os.path.isfile(os.path.join(data, STATE)):
+        return
+    obj = read_stdin_json() or {}
+    session = current_session(obj.get("session_id"))
+    outcome = str(obj.get("outcome") or "").strip()
+    waiting_kind = str(obj.get("waiting_kind") or "").strip()
+    ask_summary = re.sub(r"\s+", " ", str(obj.get("ask_summary") or "")).strip()[:240]
+    turn_usage = obj.get("usage") if isinstance(obj.get("usage"), dict) else None
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old = load_runs(data)
+        updated = dict(old)
+        dirty = False
+        if session:
+            for key, raw_rec in list(updated.items()):
+                if not isinstance(raw_rec, dict) or raw_rec.get("session") != session:
+                    continue
+                repo, sep, kind = key.partition(":")
+                if not sep or kind not in RUNS:
+                    continue
+                rec = dict(raw_rec)
+                if turn_usage:
+                    prev_u = rec.get("usage") if isinstance(rec.get("usage"), dict) else {}
+                    in_tok = int(prev_u.get("input_tokens") or 0) + max(0, int(turn_usage.get("input_tokens") or 0))
+                    out_tok = int(prev_u.get("output_tokens") or 0) + max(0, int(turn_usage.get("output_tokens") or 0))
+                    tot_tok = int(prev_u.get("total_tokens") or 0) + max(0, int(turn_usage.get("total_tokens") or 0))
+                    try:
+                        cost = float(prev_u.get("cost_usd") or 0.0) + max(0.0, float(turn_usage.get("cost_usd") or 0.0))
+                    except (TypeError, ValueError):
+                        cost = float(prev_u.get("cost_usd") or 0.0)
+                    rec["usage"] = {
+                        "input_tokens": in_tok,
+                        "output_tokens": out_tok,
+                        "total_tokens": tot_tok,
+                        "cost_usd": round(cost, 6),
+                    }
+                if outcome == "waiting":
+                    if waiting_kind in ("approval", "question"):
+                        rec["waiting_kind"] = waiting_kind
+                    else:
+                        rec.pop("waiting_kind", None)
+                    if ask_summary:
+                        rec["ask_summary"] = ask_summary
+                    else:
+                        rec.pop("ask_summary", None)
+                elif outcome in ("done", "error", "cancelled"):
+                    rec.pop("waiting_kind", None)
+                    rec.pop("ask_summary", None)
+                    run_dir = os.path.join(run_root(root, rec), repo, kind)
+                    if not os.path.isdir(os.path.join(run_dir, "lock")):
+                        rec["ended"] = True
+                if rec != raw_rec:
+                    updated[key] = rec
+                    dirty = True
+        runs = prune_runs(root, updated)
+        if dirty or runs != old:
+            save_runs(data, runs)
+        sync_status_locked(root, data, runs)
+
+
+def build_launch_prompt(pname, action, repo, items, root):
+    skill_ref = f"${pname}:factory"
+    shown_root = display_root(root)
+    if action == "build":
+        title = f"Factory build · {repo}"
+        task = (
+            f"Run one factory build with {skill_ref}. Read that skill first and follow it as written.\n"
+            f"RUN: build\n"
+            f"REPO: {repo}\n"
+            f"ROOT: {shown_root}\n"
+        )
+        return title, task
+    if action == "review":
+        title = f"Factory review · {repo}"
+        task = (
+            f"Run one factory review with {skill_ref}. Read that skill first and follow it as written.\n"
+            f"RUN: review\n"
+            f"REPO: {repo}\n"
+            f"ROOT: {shown_root}\n"
+        )
+        return title, task
+    if action == "ship":
+        joined = ", ".join(items)
+        suffix = joined if len(joined) <= 36 else f"{len(items)} items"
+        title = f"Factory ship · {repo} ({suffix})"
+        task = (
+            f"Run one factory ship with {skill_ref}. Read that skill first and follow it as written.\n"
+            f"RUN: ship\n"
+            f"REPO: {repo}\n"
+            f"ROOT: {shown_root}\n"
+            f"ITEMS: {joined}\n\n"
+            f"The owner ticked and confirmed exactly these items on the Factory board: {joined}. "
+            f"Ship them and leave every other item in ready/ where it is. Skip any item that is not in ready/ now and say so.\n"
+        )
+        return title, task
+    title = f"Factory clean · {repo}" if repo else "Factory clean"
+    lines = [
+        f"Run factory clean with {skill_ref}. Read that skill first and follow it as written: list what can go and delete nothing until confirmed in this chat.",
+        "RUN: clean",
+    ]
+    if repo:
+        lines.append(f"REPO: {repo}")
+    lines.append(f"ROOT: {shown_root}")
+    return title, "\n".join(lines) + "\n"
+
+
+def launch():
+    """Spawn a dedicated Console topic for a build, review, ship, or clean Canvas action."""
+    payload = read_stdin_json()
+    if not isinstance(payload, dict):
+        sys.exit("launch expects action JSON on standard input")
+    action = str(payload.get("action") or os.environ.get("MORPH_CANVAS_ACTION") or "").strip()
+    if action not in LAUNCH_ACTIONS:
+        sys.exit(f"unsupported factory action: {action or '(empty)'}")
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    repo = str(args.get("repo") or "").strip()
+    if action in RUNS and not NAME.match(repo):
+        sys.exit("valid OWNER/REPO is required")
+    if repo and not NAME.match(repo):
+        sys.exit("invalid repository name")
+    items = []
+    if action == "ship":
+        raw_items = args.get("items")
+        if not isinstance(raw_items, list):
+            sys.exit("ship requires a non-empty items list")
+        items = list(dict.fromkeys(str(x).strip() for x in raw_items if ITEM_ID.match(str(x).strip())))
+        if not items:
+            sys.exit("ship requires at least one valid item ID")
+
+    bin_path = (os.environ.get("MISTERMORPH_BIN") or "").strip()
+    if not bin_path:
+        sys.exit("MISTERMORPH_BIN is not set; launch requires the Mister Morph Console runtime")
+
+    data = plugin_data()
+    root = factory_root()
+    pname = plugin_name()
+
+    # Guard against launching a duplicate build/review/ship when a fresh local lock already exists.
+    if action in RUNS:
+        os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+        with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            runs = prune_runs(root, load_runs(data))
+            run_dir = os.path.join(run_root(root, runs.get(f"{repo}:{action}")), repo, action)
+            is_live, _, has_lock = lock_or_launch_state(run_dir, runs.get(f"{repo}:{action}"), time.time())
+            if is_live and has_lock:
+                sys.exit(f"{action} is already running for {repo}")
+
+    title, task = build_launch_prompt(pname, action, repo, items, root)
+    ok, stdout, detail = run_stdout([
+        bin_path, "plugins", "topic", "create",
+        "--plugin", pname,
+        "--title", title,
+        "--attach-plugin", pname,
+        "--task", task,
+    ])
+    if not ok:
+        last = detail.splitlines()[-1] if detail else "topic creation failed"
+        sys.exit(last[:300])
+    try:
+        created = json.loads(stdout)
+    except ValueError:
+        sys.exit("Console returned invalid JSON for topic creation")
+    session = clean_session_id(created.get("session_id"))
+    if not session:
+        topic_id = str(created.get("topic_id") or "").strip()
+        if topic_id:
+            session = clean_session_id(f"console:{topic_id}")
+    if not session:
+        sys.exit("Console topic creation returned no session_id")
+
+    now_int = int(time.time())
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        runs = prune_runs(root, load_runs(data))
+        if action in RUNS:
+            runs[f"{repo}:{action}"] = {
+                "items": items,
+                "at": now_int,
+                "launched": now_int,
+                "locked": False,
+                "root": root,
+                "session": session,
+            }
+        save_runs(data, runs)
+        launched_meta = {
+            "action": action,
+            "repo": repo,
+            "items": items,
+            "session": session,
+            "at": now_int,
+        }
+        sync_status_locked(root, data, runs, force_write=True, extra_fields={"last_launched": launched_meta})
 
 
 def mark(argv):
@@ -512,10 +826,19 @@ def mark(argv):
     with open(os.path.join(data, "boards", ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         runs = prune_runs(root, load_runs(data))
-        rec = {"items": list(dict.fromkeys(ids)), "at": int(time.time()), "root": root}
-        session = current_session()
+        prev = runs.get(f"{repo}:{kind}")
+        prev_dict = prev if isinstance(prev, dict) else {}
+        rec = {
+            "items": list(dict.fromkeys(ids)),
+            "at": int(time.time()),
+            "locked": True,
+            "root": root,
+        }
+        session = current_session(prev_dict.get("session"))
         if session:
             rec["session"] = session
+        if isinstance(prev_dict.get("usage"), dict):
+            rec["usage"] = prev_dict["usage"]
         runs[f"{repo}:{kind}"] = rec
         save_runs(data, runs)
         sync_status_locked(root, data, runs)
@@ -534,6 +857,10 @@ if __name__ == "__main__":
         status()
     elif what == "observe":
         observe()
+    elif what == "turn-end":
+        turn_end()
+    elif what == "launch":
+        launch()
     elif what == "mark":
         mark(sys.argv[2:])
     elif what == "page":

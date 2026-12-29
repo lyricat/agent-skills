@@ -1,10 +1,33 @@
 {
+  "$schema": "https://raw.githubusercontent.com/quailyquaily/mistermorph/master/assets/schema/morph-plugin.schema.json",
   "name": "factory",
+  "id": "io.github.lyricat.factory",
   "title": "Factory",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "logo": "logo.png",
-  "description": "The software factory, with its board as a page: every repository's items by stage, their threads, and build, review, ship and clean as buttons.",
-  "hooks": "./.morph-plugin/hooks.json",
+  "description": "The software factory, with its board as a workbench and chat page: every repository's items by stage, their threads, and build, review, ship and clean launched in dedicated conversations.",
+  "files": [
+    "logo.png",
+    "SKILL.md",
+    ".morph-plugin/hooks.json",
+    "canvas/index.html",
+    "canvas/state.json",
+    "scripts/board.py",
+    "scripts/canvas.py",
+    "references/board-pages.yml",
+    "references/build-cron.md",
+    "references/factory.toml",
+    "references/github-app.md",
+    "references/messages.md",
+    "references/review-cron.md",
+    "references/ship-cron.md",
+    "references/workflow-guide.html"
+  ],
+  "capabilities": [
+    "workspace",
+    "orchestration"
+  ],
+  "hooks": ".morph-plugin/hooks.json",
   "env": {
     "FACTORY_BOARD": "${MORPH_PLUGIN_ROOT}/scripts/canvas.py",
     "FACTORY_BOARD_DATA": "${MORPH_PLUGIN_DATA}"
@@ -19,9 +42,35 @@
       "env": "FACTORY_ROOT"
     }
   ],
+  "jobs": [
+    {
+      "name": "build",
+      "title": "Factory build",
+      "description": "Builds one item from new/ on its own branch and moves it to review/. Replace OWNER/REPO before enabling.",
+      "cron": "*/30 * * * *",
+      "enabled": false,
+      "content": "Run one factory build with $factory:factory.\nRUN: build\nREPO: OWNER/REPO\n"
+    },
+    {
+      "name": "review",
+      "title": "Factory review",
+      "description": "Reviews one item in review/ and moves it to ready/ or back to new/. Replace OWNER/REPO before enabling.",
+      "cron": "15,45 * * * *",
+      "enabled": false,
+      "content": "Run one factory review with $factory:factory.\nRUN: review\nREPO: OWNER/REPO\n"
+    },
+    {
+      "name": "ship",
+      "title": "Factory ship",
+      "description": "Merges passing ready/ items into base, tags, pushes, and moves them to done/. Replace OWNER/REPO before enabling.",
+      "cron": "0 9,15,21 * * *",
+      "enabled": false,
+      "content": "Run one factory ship with $factory:factory.\nRUN: ship\nITEMS: auto\nREPO: OWNER/REPO\n"
+    }
+  ],
   "canvas": {
     "entry": "canvas/index.html",
-    "instructions": "Each action starts one run of this plugin's `factory:factory` skill. Read that skill first and follow it as written: an action only fills the skill's inputs and changes none of its rules.\n\n- `build` {repo}: RUN=build, REPO=repo.\n- `review` {repo}: RUN=review, REPO=repo.\n- `ship` {repo, items}: RUN=ship, REPO=repo. The person ticked these items on the page and confirmed the list: that is the owner's word for exactly these items. Ship them and leave every other item in ready/ where it is. An item that is not in ready/ now is skipped; say so.\n- `clean` {repo?}: RUN=clean, for that repository, or without one for every repository under ROOT. As the skill says, list what can go and delete nothing until the person confirms in this chat.\n\nCONTACT is this chat: your reply is the skill's own messages and its summary, as long as they need to be. ROOT is `$FACTORY_ROOT` (configured in this plugin's settings, default `~/.factory`) and CODER is the skill's default, unless this chat has set others.\n\nNever write the page's state file yourself. As soon as a build, review or ship run has its lock and knows which item(s) it works on, run `FACTORY_ROOT=\"$ROOT\" python3 \"$FACTORY_BOARD\" mark \"$REPO\" <run> <ID>...` so the page marks those items while the run works. When the run ends, also when it fails or finds nothing to do, run `FACTORY_ROOT=\"$ROOT\" python3 \"$FACTORY_BOARD\" refresh`: it reads the boards again and the page follows.",
+    "surface": "both",
     "actions": [
       {
         "name": "refresh",
@@ -45,6 +94,8 @@
       },
       {
         "name": "build",
+        "timeout": 30,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" launch >/dev/null",
         "schema": {
           "type": "object",
           "required": [
@@ -61,6 +112,8 @@
       },
       {
         "name": "review",
+        "timeout": 30,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" launch >/dev/null",
         "schema": {
           "type": "object",
           "required": [
@@ -77,6 +130,8 @@
       },
       {
         "name": "ship",
+        "timeout": 30,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" launch >/dev/null",
         "schema": {
           "type": "object",
           "required": [
@@ -96,7 +151,7 @@
               "uniqueItems": true,
               "items": {
                 "type": "string",
-                "pattern": "^[A-Z]+[0-9]+$"
+                "pattern": "^(?:[A-Z]+[0-9]+|[0-9]{4})$"
               }
             }
           }
@@ -104,6 +159,8 @@
       },
       {
         "name": "clean",
+        "timeout": 30,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" launch >/dev/null",
         "schema": {
           "type": "object",
           "additionalProperties": false,
