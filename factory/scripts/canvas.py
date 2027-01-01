@@ -6,37 +6,41 @@
     canvas.py observe                  bind the caller's session to a freshly touched local run
     canvas.py turn-end                 record TurnEnd waiting summary, usage, and completion state
     canvas.py launch                   spawn a dedicated Console conversation for build/review/ship/clean
+    canvas.py stop                     stop an active Console build/review/ship conversation
+    canvas.py track                    add OWNER/REPO to the tracked list and draw its board
+    canvas.py untrack                  remove OWNER/REPO from the tracked list
     canvas.py move                     move selected backlog/ items to new/ or stop/ on factory_board
     canvas.py mark REPO RUN [ID...]    record which item(s) and session an active run works on
 
-The page (canvas/index.html) shows the file state.json in the plugin's data folder
+The native Canvas page (canvas/Page.tsx) shows the file state.json in the plugin's data folder
 ($MORPH_PLUGIN_DATA). `refresh` writes it: for each repository with run folders under
 the factory's root (~/.factory, or $FACTORY_ROOT), and each OWNER/REPO line of the
 file `repos` in the data folder, it fetches the factory_board branch into a clone of
-its own in the data folder and draws it with board.py. It never touches a run's clone
-beyond reading from it, and takes no lock of the factory's.
+its own in the data folder and loads its structured board model via board.py. It never
+touches a run's clone beyond reading from it, and takes no lock of the factory's.
 
 Standard library only; needs git, and gh for private repositories.
 """
-import base64
+import datetime as dt
 import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
 
 STATE = "state.json"
+STATE_VERSION = 2
 RUNS_FILE = "runs.json"
-# The Console reads a state of at most 1 MB; threads are packed or left out to stay under this.
+# The Console reads a state of at most 1 MB; older threads are trimmed if needed to stay under this.
 BUDGET = 950 * 1024
 RUNS = ("build", "review", "ship")
 LAUNCH_ACTIONS = ("build", "review", "ship", "clean")
@@ -187,22 +191,91 @@ def run_stdout(args, timeout=25):
     return r.returncode == 0, (r.stdout or "").strip(), (r.stderr or r.stdout or "").strip()
 
 
-def repositories(root, data):
-    """OWNER/REPO of every repository to show: those with run folders, then those listed."""
+def local_repositories(root):
+    """OWNER/REPO of repositories with run clones under root."""
     found = []
     if os.path.isdir(root):
         for owner in sorted(os.listdir(root)):
-            if not os.path.isdir(os.path.join(root, owner)):
+            owner_dir = os.path.join(root, owner)
+            if not os.path.isdir(owner_dir):
                 continue
-            for repo in sorted(os.listdir(os.path.join(root, owner))):
-                if any(os.path.isdir(os.path.join(root, owner, repo, r, "clone")) for r in RUNS):
-                    found.append(f"{owner}/{repo}")
+            for repo in sorted(os.listdir(owner_dir)):
+                full = f"{owner}/{repo}"
+                if NAME.match(full) and any(os.path.isdir(os.path.join(owner_dir, repo, r, "clone")) for r in RUNS):
+                    found.append(full)
+    return list(dict.fromkeys(found))
+
+
+def tracked_repositories(data):
+    """OWNER/REPO entries listed in $MORPH_PLUGIN_DATA/repos."""
+    found = []
     try:
         with open(os.path.join(data, "repos"), encoding="utf-8") as f:
-            found += [line.strip() for line in f if line.strip() and not line.startswith("#")]
+            for line in f:
+                s = line.strip()
+                if s and not s.startswith("#") and NAME.match(s):
+                    found.append(s)
     except OSError:
         pass
-    return [r for r in dict.fromkeys(found) if NAME.match(r)]
+    return list(dict.fromkeys(found))
+
+
+def write_tracked_repositories(data, add="", remove=""):
+    """Atomically add or remove an OWNER/REPO in $MORPH_PLUGIN_DATA/repos, preserving comments."""
+    repos_path = os.path.join(data, "repos")
+    raw_lines = []
+    try:
+        with open(repos_path, encoding="utf-8") as f:
+            raw_lines = f.read().splitlines()
+    except OSError:
+        pass
+    add_low = add.lower()
+    rem_low = remove.lower()
+    out_lines = []
+    seen = set()
+    for line in raw_lines:
+        s = line.strip()
+        if not s or s.startswith("#"):
+            out_lines.append(line)
+            continue
+        low = s.lower()
+        if rem_low and low == rem_low:
+            continue
+        if low in seen:
+            continue
+        seen.add(low)
+        out_lines.append(s)
+    if add and add_low not in seen:
+        out_lines.append(add)
+        seen.add(add_low)
+    while out_lines and not out_lines[-1].strip():
+        out_lines.pop()
+    fd, tmp = tempfile.mkstemp(dir=data, prefix=".repos-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        if out_lines:
+            f.write("\n".join(out_lines) + "\n")
+    os.replace(tmp, repos_path)
+
+
+def repository_sources(root, data):
+    """Return (ordered_repos, local_lower_set, tracked_lower_set)."""
+    local = local_repositories(root)
+    tracked = tracked_repositories(data)
+    local_low = {r.lower() for r in local}
+    tracked_low = {r.lower() for r in tracked}
+    ordered = list(local)
+    seen = set(local_low)
+    for r in tracked:
+        if r.lower() not in seen:
+            seen.add(r.lower())
+            ordered.append(r)
+    return ordered, local_low, tracked_low
+
+
+def repositories(root, data):
+    """OWNER/REPO of every repository to show: those with run folders, then those listed."""
+    ordered, _, _ = repository_sources(root, data)
+    return ordered
 
 
 def run_clone(root, repo):
@@ -342,7 +415,7 @@ def load_state_or_seed(data, root):
                     return obj
         except (OSError, ValueError):
             pass
-    return {"version": 1, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
+    return {"version": STATE_VERSION, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
 
 
 def lock_or_launch_state(run_dir, raw_rec, now):
@@ -433,9 +506,63 @@ def prune_runs(root, runs):
     return kept
 
 
-def draw(root, repo, clone, problem, stale, runs=None):
+def serialize_item(it, now):
+    """Structured item payload for native Canvas rendering (timezone-resolved via board.TZ)."""
+    steps = []
+    raw_steps = it.get("steps") or []
+    for i, (folder, ts) in enumerate(raw_steps):
+        last = i + 1 == len(raw_steps)
+        end = now if last else raw_steps[i + 1][1]
+        stay = "" if last and folder == "done" else board.span(max(0, end - ts))
+        steps.append([folder, stay, board.when(ts)])
+    changed = int(it.get("changed") or 0)
+    day = dt.datetime.fromtimestamp(changed, board.TZ) if changed else None
+    since = float(it.get("since") or 0)
+    turn_val = it.get("turn") or ""
+    folder = it.get("folder") or ""
+    return {
+        "id": str(it.get("id") or ""),
+        "label": str(it.get("label") or ""),
+        "slug": str(it.get("slug") or ""),
+        "folder": folder,
+        "file": str(it.get("file") or ""),
+        "title": str(it.get("title") or ""),
+        "branch": str(it.get("branch") or ""),
+        "link": str(it.get("link") or ""),
+        "round": board.rounds(it),
+        "turn": turn_val,
+        "ask": board.ASK.get(folder, "") if turn_val == "you" else "",
+        "since": int(since),
+        "age": board.age(since, now),
+        "when": board.when(since),
+        "changed": changed,
+        "changed_date": f"{day:%b} {day.day}" if day else "",
+        "changed_month": day.strftime("%B %Y") if day else "Undated",
+        "changed_when": board.when(changed),
+        "problems": list(dict.fromkeys(it.get("problems") or [])),
+        "steps": steps,
+        "sections": [
+            {
+                "who": str(s.get("who") or ""),
+                "kind": str(s.get("kind") or ""),
+                "time": str(s.get("time") or ""),
+                "body": str(s.get("body") or ""),
+            }
+            for s in (it.get("sections") or [])
+        ],
+    }
+
+
+def draw(root, repo, clone, problem, stale, runs=None, has_local=False, tracked=False):
     kinds, active = active_runs(root, repo, runs)
-    entry = {"repo": repo, "name": repo.split("/", 1)[1], "running": kinds, "active": active}
+    entry = {
+        "repo": repo,
+        "name": repo.split("/", 1)[1],
+        "running": kinds,
+        "active": active,
+        "has_local": bool(has_local),
+        "tracked": bool(tracked),
+    }
     if not problem and not os.path.isfile(os.path.join(clone, ".factory", "factory.toml")):
         problem = "The board has no .factory/factory.toml."
     if problem:
@@ -443,101 +570,106 @@ def draw(root, repo, clone, problem, stale, runs=None):
         return entry
     board.TZ = None  # load() sets it from each board's own timezone
     try:
-        cfg, name, items = board.load(clone)
-        parts = board.render_parts(cfg, name, items)
+        cfg, _, items = board.load(clone)
+        today = dt.datetime.now(board.TZ)
+        now = today.timestamp()
+        by = board.by_folder(items)
+        yours, agents, done_count = board.sum_counts(items, by)
+        ordered = [it for folder in board.FOLDERS for it in by[folder]]
+        serialized_items = [serialize_item(it, now) for it in ordered]
+        avg = {
+            stage: stay
+            for stage in ("new", "review", "ready")
+            for stay in (board.average_stay(items, stage),)
+            if stay
+        }
+        sent_back = sum(max(0, board.rounds(it) - 1) for it in items)
     except (SystemExit, Exception) as err:  # a board that does not read must not hide the others
         entry["problem"] = f"The board does not read: {err}"[:300]
         return entry
     prefix = cfg.get("prefix", "FT")
     if prefix != "FT":
         entry["running"], entry["active"] = active_runs(root, repo, runs, prefix)
-    parts["name"] = entry["name"]  # the clone's own folder is not the repository's name
-    entry["prefix"] = prefix
-    entry.update(parts)
+    entry.update({
+        "prefix": prefix,
+        "github_url": cfg.get("github_url", ""),
+        "owners": sorted(str(x) for x in set(cfg.get("owners", [])) if x),
+        "counts": [yours, agents, done_count],
+        "sum_tip": board.sum_tip(yours, agents, done_count),
+        "yours": yours,
+        "sent_back": sent_back,
+        "avg": avg,
+        "drawn": f"{today:%b} {today.day}, {today:%H:%M}",
+        "drawn_full": f"{today:%Y-%m-%d %H:%M}",
+        "items": serialized_items,
+    })
     if stale:
         entry["note"] = stale
     return entry
 
 
-def packed(details):
-    """Threads as the page unpacks them: JSON, zlib, base64."""
-    raw = json.dumps(details, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
-
-
-def unpack_packed(text):
-    try:
-        return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
-    except Exception:
-        return None
-
-
-def restore_unpacked_for_fit(entries):
-    for r in entries:
-        if not isinstance(r, dict):
-            continue
-        if "details" not in r and isinstance(r.get("threads"), str) and r["threads"]:
-            unpacked = unpack_packed(r["threads"])
-            if isinstance(unpacked, list):
-                r["details"] = unpacked
-                r.pop("threads", None)
-                r.pop("left_out", None)
-        if "archive" not in r and isinstance(r.get("archive_z"), str) and r["archive_z"]:
-            unpacked_arch = unpack_packed(r["archive_z"])
-            if isinstance(unpacked_arch, str):
-                r["archive"] = unpacked_arch
-                r.pop("archive_z", None)
-
-
 def stamp_revs(entries):
     for e in entries:
         body = json.dumps(
-            [e.get("line"), e.get("archive"), e.get("archive_z"), e.get("details"), e.get("threads"), e.get("problem")],
+            [e.get("items"), e.get("counts"), e.get("avg"), e.get("sent_back"), e.get("problem")],
             ensure_ascii=False,
         )
         e["rev"] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
 
 
 def fit(state):
-    """Make the state fit. Threads stay as they are while everything fits; past that each
-    repository's archive and threads are packed, and past that some threads are left out:
-    done items first, then the backlog, the longest first."""
+    """Keep state.json comfortably under the Console's 1 MB limit without browser-only compression.
+    All item headers and board metadata stay intact; if oversized, drop sections from older done/
+    items first, then backlog/, longest threads first, marking trimmed items with trimmed=True."""
     def size():
         return len(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
     if size() <= BUDGET:
         return
-    restore_unpacked_for_fit(state.get("repos") or [])
-    for r in state["repos"]:
-        if isinstance(r.get("archive"), str) and r["archive"]:
-            r["archive_z"] = packed(r.pop("archive"))
-    if size() <= BUDGET:
-        return
-    repos = [r for r in state["repos"] if r.get("details")]
-    full = {r["repo"]: r.pop("details") for r in repos}
-    order = [(r["repo"], d["id"]) for r in repos for d in full[r["repo"]]]
-    weight = {(r["repo"], d["id"]): (d["folder"] != "done", d["folder"] != "backlog", -len(d["html"]))
-              for r in repos for d in full[r["repo"]]}
-    order.sort(key=weight.get)
 
-    def pack(dropped):
-        gone = set(order[:dropped])
-        for r in repos:
-            kept = [d for d in full[r["repo"]] if (r["repo"], d["id"]) not in gone]
-            r["threads"] = packed(kept) if kept else ""
-            r.pop("left_out", None)
-            if len(kept) < len(full[r["repo"]]):
-                r["left_out"] = len(full[r["repo"]]) - len(kept)
+    candidates = []
+    for r_idx, r in enumerate(state.get("repos") or []):
+        if not isinstance(r, dict) or not isinstance(r.get("items"), list):
+            continue
+        for i_idx, it in enumerate(r["items"]):
+            secs = it.get("sections") or []
+            if not secs:
+                continue
+            sec_len = sum(len(s.get("body", "")) + 48 for s in secs)
+            folder = it.get("folder", "")
+            weight = (folder != "done", folder != "backlog", -sec_len, int(it.get("changed") or 0))
+            candidates.append((weight, r_idx, i_idx, secs))
+
+    candidates.sort(key=lambda c: c[0])
+    if not candidates:
+        return
+
+    def apply_trimmed(dropped):
+        for idx, (_, r_idx, i_idx, orig_secs) in enumerate(candidates):
+            it = state["repos"][r_idx]["items"][i_idx]
+            if idx < dropped:
+                it["sections"] = []
+                it["trimmed"] = True
+            else:
+                it["sections"] = orig_secs
+                it.pop("trimmed", None)
         return size() <= BUDGET
 
-    low, high = 0, len(order)  # the fewest threads to leave out
+    low, high = 0, len(candidates)
     while low < high:
         mid = (low + high) // 2
-        if pack(mid):
+        if apply_trimmed(mid):
             high = mid
         else:
             low = mid + 1
-    pack(low)
+    apply_trimmed(low)
+    for r in state.get("repos") or []:
+        if isinstance(r, dict) and isinstance(r.get("items"), list):
+            trimmed_count = sum(1 for it in r["items"] if it.get("trimmed"))
+            if trimmed_count:
+                r["left_out"] = trimmed_count
+            else:
+                r.pop("left_out", None)
 
 
 def write_state(data, state):
@@ -556,14 +688,17 @@ def refresh():
         prev = load_state_or_seed(data, root)
         runs = prune_runs(root, load_runs(data))
         save_runs(data, runs)
-        repos = repositories(root, data)
+        repos, local_low, tracked_low = repository_sources(root, data)
         with ThreadPoolExecutor(max_workers=6) as pool:
             fetched = list(pool.map(lambda r: fetch(root, data, r), repos))
-        entries = [draw(root, r, *f, runs=runs) for r, f in zip(repos, fetched)]
+        entries = [
+            draw(root, r, *f, runs=runs, has_local=r.lower() in local_low, tracked=r.lower() in tracked_low)
+            for r, f in zip(repos, fetched)
+        ]
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
         state = {
-            "version": 1,
+            "version": STATE_VERSION,
             "at": int(time.time()),
             "root": display_root(root),
             "coders": configured_coders(),
@@ -578,14 +713,18 @@ def refresh():
     if not entries:
         print(f"No factory run folders under {state['root']}.")
     for e in entries:
-        text = e.get("problem") or e.get("sum_tip") or re.sub(r"<[^>]+>", "", e["sum"])
+        text = e.get("problem") or e.get("sum_tip") or re.sub(r"<[^>]+>", "", str(e.get("sum") or ""))
         print(f"{e['repo']}: {text}")
 
 
-def apply_runs_to_state(state, root, runs):
+def apply_runs_to_state(state, root, runs, data=""):
     if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
         return False
     state_root = os.path.expanduser(str(state.get("root") or "").strip())
+    local_low = {r.lower() for r in local_repositories(root)}
+    if state_root and state_root != root:
+        local_low |= {r.lower() for r in local_repositories(state_root)}
+    tracked_low = {r.lower() for r in tracked_repositories(data)} if data else None
     changed = False
     for entry in state["repos"]:
         repo = entry.get("repo", "")
@@ -596,6 +735,15 @@ def apply_runs_to_state(state, root, runs):
             entry["running"] = kinds
             entry["active"] = active
             changed = True
+        has_loc = repo.lower() in local_low
+        if entry.get("has_local") is not has_loc:
+            entry["has_local"] = has_loc
+            changed = True
+        if tracked_low is not None:
+            is_trk = repo.lower() in tracked_low
+            if entry.get("tracked") is not is_trk:
+                entry["tracked"] = is_trk
+                changed = True
     return changed
 
 
@@ -616,15 +764,19 @@ def sync_status_locked(root, data, runs, force_write=False, extra_fields=None):
     if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
         if not force_write:
             return False
-        state = {"version": 1, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
-    changed = apply_runs_to_state(state, root, runs)
+        state = {"version": STATE_VERSION, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
+    changed = apply_runs_to_state(state, root, runs, data=data)
     coders = configured_coders()
     if state.get("coders") != coders:
         state["coders"] = coders
         changed = True
     if extra_fields:
         for k, v in extra_fields.items():
-            if state.get(k) != v:
+            if v is None:
+                if k in state:
+                    state.pop(k, None)
+                    changed = True
+            elif state.get(k) != v:
                 state[k] = v
                 changed = True
     if changed or force_write:
@@ -734,6 +886,7 @@ def turn_end():
     outcome = str(obj.get("outcome") or "").strip()
     waiting_kind = str(obj.get("waiting_kind") or "").strip()
     ask_summary = re.sub(r"\s+", " ", str(obj.get("ask_summary") or "")).strip()[:240]
+    turn_coder = clean_coder(obj.get("coder")) if str(obj.get("engine") or "").strip() == "coder" else ""
     turn_usage = obj.get("usage") if isinstance(obj.get("usage"), dict) else None
     root = factory_root()
     os.makedirs(os.path.join(data, "boards"), exist_ok=True)
@@ -750,6 +903,8 @@ def turn_end():
                 if not sep or kind not in RUNS:
                     continue
                 rec = dict(raw_rec)
+                if turn_coder and not rec.get("coder"):
+                    rec["coder"] = turn_coder
                 if turn_usage:
                     prev_u = rec.get("usage") if isinstance(rec.get("usage"), dict) else {}
                     in_tok = int(prev_u.get("input_tokens") or 0) + max(0, int(turn_usage.get("input_tokens") or 0))
@@ -936,6 +1091,182 @@ def launch():
         sync_status_locked(root, data, runs, force_write=True, extra_fields={"last_launched": launched_meta})
 
 
+def stop_run():
+    """Stop an active Console build, review, or ship conversation and update state.json."""
+    payload = read_stdin_json()
+    if not isinstance(payload, dict):
+        sys.exit("stop expects action JSON on standard input")
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    repo = str(args.get("repo") or "").strip()
+    kind = str(args.get("run") or "").strip()
+    session = clean_session_id(args.get("session"))
+    if not NAME.match(repo) or kind not in RUNS or not session or not session.startswith("console:"):
+        sys.exit("stop requires valid repo, run (build|review|ship), and console:<topic_id> session")
+
+    bin_path = (os.environ.get("MISTERMORPH_BIN") or "").strip()
+    if not bin_path:
+        sys.exit("MISTERMORPH_BIN is not set; stop requires the Mister Morph Console runtime")
+
+    data = plugin_data()
+    root = factory_root()
+    pname = plugin_name()
+
+    ok, _, detail = run_stdout([
+        bin_path, "plugins", "topic", "stop",
+        "--plugin", pname,
+        "--session", session,
+    ])
+    if not ok:
+        last = detail.splitlines()[-1] if detail else "could not stop conversation"
+        sys.exit(last[:300])
+
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old = load_runs(data)
+        updated = dict(old)
+        key = f"{repo}:{kind}"
+        rec = updated.get(key)
+        if isinstance(rec, dict) and clean_session_id(rec.get("session")) == session:
+            # Release only an empty lock directory created by this exact Console session.
+            lock_dir = os.path.join(run_root(root, rec), repo, kind, "lock")
+            try:
+                os.rmdir(lock_dir)
+            except OSError:
+                pass
+            rec_copy = dict(rec)
+            rec_copy.pop("waiting_kind", None)
+            rec_copy.pop("ask_summary", None)
+            rec_copy.pop("launched", None)
+            rec_copy["ended"] = True
+            updated[key] = rec_copy
+        runs = prune_runs(root, updated)
+        if runs != old:
+            save_runs(data, runs)
+        prev = load_state_or_seed(data, root)
+        extra = {}
+        ll = prev.get("last_launched")
+        if isinstance(ll, dict) and clean_session_id(ll.get("session")) == session:
+            extra["last_launched"] = None
+        sync_status_locked(root, data, runs, force_write=True, extra_fields=extra or None)
+
+
+def v2_prev_entries(prev, exclude_repo=""):
+    excl = exclude_repo.lower()
+    out = []
+    for e in (prev.get("repos") or []):
+        if not isinstance(e, dict):
+            continue
+        er = str(e.get("repo") or "")
+        if excl and er.lower() == excl:
+            continue
+        if "problem" in e or isinstance(e.get("items"), list):
+            out.append(e)
+    return out
+
+
+def save_merged_entries(data, root, prev, entries, runs):
+    entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
+    state = {
+        "version": STATE_VERSION,
+        "at": int(time.time()),
+        "root": display_root(root),
+        "coders": configured_coders(),
+        "repos": entries,
+    }
+    last_launched = prev.get("last_launched")
+    if isinstance(last_launched, dict) and time.time() - float(last_launched.get("at") or 0) < 300:
+        state["last_launched"] = last_launched
+    fit(state)
+    stamp_revs(entries)
+    write_state(data, state)
+
+
+def track_repo():
+    """Add OWNER/REPO to $MORPH_PLUGIN_DATA/repos, fetch its board, and merge into state.json."""
+    payload = read_stdin_json()
+    if not isinstance(payload, dict):
+        sys.exit("track expects action JSON on standard input")
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    repo = str(args.get("repo") or "").strip()
+    if not NAME.match(repo):
+        sys.exit("valid OWNER/REPO is required")
+
+    data = plugin_data()
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _, local_low, _ = repository_sources(root, data)
+        # Preserve canonical casing when a local run directory already exists under root.
+        canonical = next((r for r in local_repositories(root) if r.lower() == repo.lower()), repo)
+        write_tracked_repositories(data, add=canonical)
+        prev = load_state_or_seed(data, root)
+        runs = prune_runs(root, load_runs(data))
+        save_runs(data, runs)
+        clone, problem, stale = fetch(root, data, canonical)
+        updated = draw(
+            root, canonical, clone, problem, stale,
+            runs=runs, has_local=canonical.lower() in local_low, tracked=True,
+        )
+        prev_entries = v2_prev_entries(prev, exclude_repo=canonical)
+        entries = prev_entries + [updated]
+        apply_runs_to_state({"root": state_root_of(prev, root), "repos": entries}, root, runs, data=data)
+        save_merged_entries(data, root, prev, entries, runs)
+
+
+def state_root_of(prev, root):
+    raw = str(prev.get("root") or "").strip() if isinstance(prev, dict) else ""
+    return raw or display_root(root)
+
+
+def untrack_repo():
+    """Remove OWNER/REPO from $MORPH_PLUGIN_DATA/repos and update state.json."""
+    payload = read_stdin_json()
+    if not isinstance(payload, dict):
+        sys.exit("untrack expects action JSON on standard input")
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    repo = str(args.get("repo") or "").strip()
+    if not NAME.match(repo):
+        sys.exit("valid OWNER/REPO is required")
+
+    data = plugin_data()
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        write_tracked_repositories(data, remove=repo)
+        _, local_low, _ = repository_sources(root, data)
+        prev = load_state_or_seed(data, root)
+        runs = prune_runs(root, load_runs(data))
+        save_runs(data, runs)
+        prev_entries = v2_prev_entries(prev)
+        still_local = repo.lower() in local_low
+        entries = []
+        for e in prev_entries:
+            er = str(e.get("repo") or "")
+            if er.lower() == repo.lower():
+                if still_local:
+                    e["tracked"] = False
+                    e["has_local"] = True
+                    entries.append(e)
+            else:
+                entries.append(e)
+        if not still_local:
+            board_clone = os.path.realpath(os.path.join(data, "boards", repo))
+            boards_root = os.path.realpath(os.path.join(data, "boards"))
+            if board_clone.startswith(boards_root + os.sep) and os.path.isdir(board_clone):
+                shutil.rmtree(board_clone, ignore_errors=True)
+                parent_dir = os.path.dirname(board_clone)
+                if parent_dir != boards_root:
+                    try:
+                        os.rmdir(parent_dir)
+                    except OSError:
+                        pass
+        apply_runs_to_state({"root": state_root_of(prev, root), "repos": entries}, root, runs, data=data)
+        save_merged_entries(data, root, prev, entries, runs)
+
+
 def ensure_board_clone(root, data, repo):
     clone = os.path.join(data, "boards", repo)
     local = run_clone(root, repo)
@@ -1086,24 +1417,14 @@ def move():
         prev = load_state_or_seed(data, root)
         runs = prune_runs(root, load_runs(data))
         save_runs(data, runs)
-        prev_entries = [e for e in (prev.get("repos") or []) if isinstance(e, dict) and e.get("repo") != repo]
-        restore_unpacked_for_fit(prev_entries)
-        updated = draw(root, repo, clone, "", "", runs=runs)
+        _, local_low, tracked_low = repository_sources(root, data)
+        prev_entries = v2_prev_entries(prev, exclude_repo=repo)
+        updated = draw(
+            root, repo, clone, "", "",
+            runs=runs, has_local=repo.lower() in local_low, tracked=repo.lower() in tracked_low,
+        )
         entries = prev_entries + [updated]
-        entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
-        state = {
-            "version": 1,
-            "at": int(time.time()),
-            "root": display_root(root),
-            "coders": configured_coders(),
-            "repos": entries,
-        }
-        last_launched = prev.get("last_launched")
-        if isinstance(last_launched, dict) and time.time() - float(last_launched.get("at") or 0) < 300:
-            state["last_launched"] = last_launched
-        fit(state)
-        stamp_revs(entries)
-        write_state(data, state)
+        save_merged_entries(data, root, prev, entries, runs)
 
 
 def mark(argv):
@@ -1140,8 +1461,8 @@ def mark(argv):
 
 
 def page():
-    """canvas/index.html carries its own Mister Morph visual design styles."""
-    print("canvas/index.html uses Mister Morph's visual system directly (independent of board.py CSS)")
+    """canvas/Page.tsx is compiled by Mister Morph's native Canvas TSX compiler."""
+    print("canvas/Page.tsx uses Mister Morph's native TSX Canvas (nsh, nsh/base, morph/ui)")
 
 
 if __name__ == "__main__":
@@ -1156,6 +1477,12 @@ if __name__ == "__main__":
         turn_end()
     elif what == "launch":
         launch()
+    elif what == "stop":
+        stop_run()
+    elif what == "track":
+        track_repo()
+    elif what == "untrack":
+        untrack_repo()
     elif what == "move":
         move()
     elif what == "mark":

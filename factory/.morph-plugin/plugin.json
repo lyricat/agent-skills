@@ -1,16 +1,17 @@
 {
   "$schema": "https://raw.githubusercontent.com/quailyquaily/mistermorph/master/assets/schema/morph-plugin.schema.json",
+  "schema_version": 2,
   "name": "factory",
   "id": "io.github.lyricat.factory",
   "title": "Factory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "logo": "logo.png",
   "description": "The software factory, with its board as a workbench and chat page: every repository's items by stage, their threads, and build, review, ship and clean launched in dedicated conversations.",
   "files": [
     "logo.png",
     "SKILL.md",
     ".morph-plugin/hooks.json",
-    "canvas/index.html",
+    "canvas/Page.tsx",
     "canvas/state.json",
     "scripts/board.py",
     "scripts/canvas.py",
@@ -93,7 +94,8 @@
     }
   ],
   "canvas": {
-    "entry": "canvas/index.html",
+    "entry": "canvas/Page.tsx",
+    "type": "native",
     "surface": "both",
     "actions": [
       {
@@ -239,6 +241,79 @@
         "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" launch >/dev/null",
         "schema": {
           "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      },
+      {
+        "name": "stop",
+        "confirm": true,
+        "timeout": 20,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" stop >/dev/null",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo",
+            "run",
+            "session"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            },
+            "run": {
+              "type": "string",
+              "enum": [
+                "build",
+                "review",
+                "ship"
+              ]
+            },
+            "session": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^console:[A-Za-z0-9_.:-]+$"
+            }
+          }
+        }
+      },
+      {
+        "name": "track",
+        "confirm": false,
+        "timeout": 120,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" track >/dev/null",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      },
+      {
+        "name": "untrack",
+        "confirm": true,
+        "timeout": 30,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" untrack >/dev/null",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo"
+          ],
           "additionalProperties": false,
           "properties": {
             "repo": {
