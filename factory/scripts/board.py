@@ -978,18 +978,16 @@ def render(cfg, name, items, archive=False):
 
 def render_parts(cfg, name, items):
     """The board in pieces, for a page that draws the frame itself and adds its own controls
-    (the Mister Morph plugin's page, scripts/canvas.py): the summary, the stages, and each
-    thread on its own so the page can leave some out. Done items past the first few are left
-    to the folder on GitHub."""
+    (the Mister Morph plugin's page, scripts/canvas.py): the summary, the stages, the in-page
+    done archive, and each thread on its own so the page can pack or leave some out."""
     today = dt.datetime.now(TZ)
     now = today.timestamp()
     by = by_folder(items)
     url = cfg.get("github_url", "")
-    archive = f"{url}/tree/{BOARD_BRANCH}/.factory/done" if url else ""
-    older = by["done"][DONE_SHOWN:]
+    has_archive = len(by["done"]) > DONE_SHOWN
     owners = set(cfg.get("owners", []))
     yours, agents, done = sum_counts(items, by)
-    return {
+    parts = {
         "name": name,
         "github_url": url,
         "counts": [yours, agents, done],
@@ -998,11 +996,37 @@ def render_parts(cfg, name, items):
         "yours": yours,
         "drawn": f"{today:%b} {today.day}, {today:%H:%M}",
         "drawn_full": f"{today:%Y-%m-%d %H:%M}",
-        "line": render_line(items, by, now, archive),
+        "line": render_line(items, by, now, "#archive" if has_archive else ""),
         "details": [
             {"id": it["id"], "folder": it["folder"], "html": render_detail(it, now, owners)}
-            for it in items if it not in older],
+            for it in items],
     }
+    if has_archive:
+        parts["archive"] = render_archive_months(by["done"])
+    return parts
+
+
+def render_archive_months(done_items):
+    """Month-grouped done list for an in-page archive view; each title opens #item-<id>."""
+    e = html.escape
+    done = sorted(done_items, key=lambda it: -it["changed"])
+    months = {}
+    for it in done:
+        month = dt.datetime.fromtimestamp(it["changed"], TZ).strftime("%B %Y") if it["changed"] else "Undated"
+        months.setdefault(month, []).append(it)
+    out = []
+    for i, (month, group) in enumerate(months.items()):
+        out.append(f'<details{" open" if i == 0 else ""}><summary><span>{month}</span><b>{len(group)}</b></summary><ul>')
+        for it in group:
+            title = f'<a class=t href="#item-{it["id"]}">{e(it["title"])}</a>'
+            day = dt.datetime.fromtimestamp(it["changed"], TZ) if it["changed"] else None
+            date = f"{day:%b} {day.day}" if day else ""
+            out.append(
+                f'<li data-id="{e(it["label"])}" data-file="{e(it["file"])}">'
+                f'{id_button(it["label"])}<span class=t>{title}</span><time title="{when(it["changed"])}">{date}</time></li>'
+            )
+        out.append("</ul></details>")
+    return "".join(out)
 
 
 def render_archive(cfg, name, items, board):

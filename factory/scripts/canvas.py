@@ -6,6 +6,7 @@
     canvas.py observe                  bind the caller's session to a freshly touched local run
     canvas.py turn-end                 record TurnEnd waiting summary, usage, and completion state
     canvas.py launch                   spawn a dedicated Console conversation for build/review/ship/clean
+    canvas.py move                     move selected backlog/ items to new/ or stop/ on factory_board
     canvas.py mark REPO RUN [ID...]    record which item(s) and session an active run works on
 
 The page (canvas/index.html) shows the file state.json in the plugin's data folder
@@ -43,8 +44,26 @@ LOCK_FRESH = 600   # a run touches its lock at each step; one older than this is
 LAUNCH_GRACE = 90  # seconds a newly spawned topic stays visible before creating its run lock
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ITEM_ID = re.compile(r"^(?:[A-Z]+\d+|\d{4})$")
+MOVE_ITEM = re.compile(r"^(?:[A-Z]+\d+|\d{4}|[a-z0-9]+(?:-[a-z0-9]+)*)$")
+MOVE_TARGETS = ("new", "stop")
 BUILD_DIR = re.compile(r"^([A-Z]+\d+|\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 REVIEW_DIR = re.compile(r"^review-([A-Z]+\d+|\d{4})$")
+CODER_BACKENDS = ("codex", "claude", "agy", "grok", "copilot", "muse")
+KNOWN_CODERS = {
+    "codex": "codex",
+    "claude": "claude",
+    "claude code": "claude",
+    "cc": "claude",
+    "agy": "agy",
+    "antigravity": "agy",
+    "grok": "grok",
+    "grok build": "grok",
+    "copilot": "copilot",
+    "github copilot": "copilot",
+    "muse": "muse",
+    "muse code": "muse",
+}
+UNSPECIFIED_CODERS = {"", "default", "auto", "unspecified", "none"}
 # git asks gh for the token, for this command only, as the skill's own runs do.
 CREDENTIALS = ["-c", "credential.useHttpPath=true", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
 
@@ -86,6 +105,48 @@ def clean_session_id(value):
 def current_session(fallback=""):
     """The host's opaque session identifier, kept as given without inspecting its format."""
     return clean_session_id(os.environ.get("MISTERMORPH_SESSION_ID")) or clean_session_id(fallback)
+
+
+def clean_coder(value):
+    """Normalize a coder choice to a single-line identifier or custom label, or '' when unspecified."""
+    raw = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or "")).strip()
+    if not raw or len(raw) > 120 or raw.lower() in UNSPECIFIED_CODERS:
+        return ""
+    return KNOWN_CODERS.get(raw.lower(), raw)
+
+
+def configured_coder(kind):
+    """Default coder configured on the plugin for build, review, or ship ('' when left blank)."""
+    if kind not in RUNS:
+        return ""
+    upper = kind.upper()
+    raw = os.environ.get(f"MORPH_PLUGIN_CONFIG_{upper}_CODER")
+    if raw is None:
+        raw = os.environ.get(f"FACTORY_{upper}_CODER")
+    return clean_coder(raw)
+
+
+def configured_coders():
+    return {r: configured_coder(r) for r in RUNS}
+
+
+def resolve_launch_coder(action, args):
+    if action not in RUNS:
+        return ""
+    if isinstance(args, dict) and "coder" in args and args.get("coder") is not None:
+        return clean_coder(args.get("coder"))
+    return configured_coder(action)
+
+
+def format_coder_prompt(coder):
+    cleaned = clean_coder(coder)
+    if not cleaned:
+        return ""
+    if "$coder" in cleaned:
+        return cleaned
+    if cleaned in CODER_BACKENDS:
+        return f"$coder with {cleaned}"
+    return cleaned
 
 
 def read_stdin_json(limit=4 * 1024 * 1024):
@@ -281,7 +342,7 @@ def load_state_or_seed(data, root):
                     return obj
         except (OSError, ValueError):
             pass
-    return {"version": 1, "at": 0, "root": display_root(root), "repos": []}
+    return {"version": 1, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
 
 
 def lock_or_launch_state(run_dir, raw_rec, now):
@@ -337,6 +398,9 @@ def active_runs(root, repo, runs=None, prefix="FT", fallback_root=""):
         item_entry = {"run": r, "items": items, "since": since}
         if session:
             item_entry["session"] = session
+        coder = clean_coder(rec.get("coder"))
+        if coder:
+            item_entry["coder"] = coder
         waiting_kind = str(rec.get("waiting_kind") or "").strip()
         if waiting_kind in ("approval", "question"):
             item_entry["waiting_kind"] = waiting_kind
@@ -401,13 +465,52 @@ def packed(details):
     return base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
 
 
+def unpack_packed(text):
+    try:
+        return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
+    except Exception:
+        return None
+
+
+def restore_unpacked_for_fit(entries):
+    for r in entries:
+        if not isinstance(r, dict):
+            continue
+        if "details" not in r and isinstance(r.get("threads"), str) and r["threads"]:
+            unpacked = unpack_packed(r["threads"])
+            if isinstance(unpacked, list):
+                r["details"] = unpacked
+                r.pop("threads", None)
+                r.pop("left_out", None)
+        if "archive" not in r and isinstance(r.get("archive_z"), str) and r["archive_z"]:
+            unpacked_arch = unpack_packed(r["archive_z"])
+            if isinstance(unpacked_arch, str):
+                r["archive"] = unpacked_arch
+                r.pop("archive_z", None)
+
+
+def stamp_revs(entries):
+    for e in entries:
+        body = json.dumps(
+            [e.get("line"), e.get("archive"), e.get("archive_z"), e.get("details"), e.get("threads"), e.get("problem")],
+            ensure_ascii=False,
+        )
+        e["rev"] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
+
+
 def fit(state):
     """Make the state fit. Threads stay as they are while everything fits; past that each
-    repository's are packed, and past that some are left out: done items first, then the
-    backlog, the longest first."""
+    repository's archive and threads are packed, and past that some threads are left out:
+    done items first, then the backlog, the longest first."""
     def size():
         return len(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
+    if size() <= BUDGET:
+        return
+    restore_unpacked_for_fit(state.get("repos") or [])
+    for r in state["repos"]:
+        if isinstance(r.get("archive"), str) and r["archive"]:
+            r["archive_z"] = packed(r.pop("archive"))
     if size() <= BUDGET:
         return
     repos = [r for r in state["repos"] if r.get("details")]
@@ -459,14 +562,18 @@ def refresh():
         entries = [draw(root, r, *f, runs=runs) for r, f in zip(repos, fetched)]
         # What waits for the owner comes first; boards that do not read go last.
         entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
-        state = {"version": 1, "at": int(time.time()), "root": display_root(root), "repos": entries}
+        state = {
+            "version": 1,
+            "at": int(time.time()),
+            "root": display_root(root),
+            "coders": configured_coders(),
+            "repos": entries,
+        }
         last_launched = prev.get("last_launched")
         if isinstance(last_launched, dict) and time.time() - float(last_launched.get("at") or 0) < 300:
             state["last_launched"] = last_launched
         fit(state)
-        for e in entries:
-            body = json.dumps([e.get("line"), e.get("details"), e.get("threads"), e.get("problem")], ensure_ascii=False)
-            e["rev"] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
+        stamp_revs(entries)
         write_state(data, state)
     if not entries:
         print(f"No factory run folders under {state['root']}.")
@@ -503,14 +610,18 @@ def sync_status_locked(root, data, runs, force_write=False, extra_fields=None):
                 return False
             state = load_state_or_seed(data, root)
     else:
-        if not force_write:
+        if not force_write and not any(configured_coders().values()):
             return False
         state = load_state_or_seed(data, root)
     if not isinstance(state, dict) or not isinstance(state.get("repos"), list):
         if not force_write:
             return False
-        state = {"version": 1, "at": 0, "root": display_root(root), "repos": []}
+        state = {"version": 1, "at": 0, "root": display_root(root), "coders": configured_coders(), "repos": []}
     changed = apply_runs_to_state(state, root, runs)
+    coders = configured_coders()
+    if state.get("coders") != coders:
+        state["coders"] = coders
+        changed = True
     if extra_fields:
         for k, v in extra_fields.items():
             if state.get(k) != v:
@@ -678,9 +789,11 @@ def turn_end():
         sync_status_locked(root, data, runs)
 
 
-def build_launch_prompt(pname, action, repo, items, root):
+def build_launch_prompt(pname, action, repo, items, root, coder=""):
     skill_ref = f"${pname}:factory"
     shown_root = display_root(root)
+    coder_text = format_coder_prompt(coder)
+    coder_line = f"CODER: {coder_text}\n" if coder_text else ""
     if action == "build":
         title = f"Factory build · {repo}"
         task = (
@@ -688,6 +801,7 @@ def build_launch_prompt(pname, action, repo, items, root):
             f"RUN: build\n"
             f"REPO: {repo}\n"
             f"ROOT: {shown_root}\n"
+            f"{coder_line}"
         )
         return title, task
     if action == "review":
@@ -697,6 +811,7 @@ def build_launch_prompt(pname, action, repo, items, root):
             f"RUN: review\n"
             f"REPO: {repo}\n"
             f"ROOT: {shown_root}\n"
+            f"{coder_line}"
         )
         return title, task
     if action == "ship":
@@ -708,6 +823,7 @@ def build_launch_prompt(pname, action, repo, items, root):
             f"RUN: ship\n"
             f"REPO: {repo}\n"
             f"ROOT: {shown_root}\n"
+            f"{coder_line}"
             f"ITEMS: {joined}\n\n"
             f"The owner ticked and confirmed exactly these items on the Factory board: {joined}. "
             f"Ship them and leave every other item in ready/ where it is. Skip any item that is not in ready/ now and say so.\n"
@@ -766,7 +882,8 @@ def launch():
             if is_live and has_lock:
                 sys.exit(f"{action} is already running for {repo}")
 
-    title, task = build_launch_prompt(pname, action, repo, items, root)
+    coder = resolve_launch_coder(action, args)
+    title, task = build_launch_prompt(pname, action, repo, items, root, coder=coder)
     ok, stdout, detail = run_stdout([
         bin_path, "plugins", "topic", "create",
         "--plugin", pname,
@@ -795,7 +912,7 @@ def launch():
         fcntl.flock(lock, fcntl.LOCK_EX)
         runs = prune_runs(root, load_runs(data))
         if action in RUNS:
-            runs[f"{repo}:{action}"] = {
+            rec = {
                 "items": items,
                 "at": now_int,
                 "launched": now_int,
@@ -803,6 +920,9 @@ def launch():
                 "root": root,
                 "session": session,
             }
+            if coder:
+                rec["coder"] = coder
+            runs[f"{repo}:{action}"] = rec
         save_runs(data, runs)
         launched_meta = {
             "action": action,
@@ -811,7 +931,179 @@ def launch():
             "session": session,
             "at": now_int,
         }
+        if coder:
+            launched_meta["coder"] = coder
         sync_status_locked(root, data, runs, force_write=True, extra_fields={"last_launched": launched_meta})
+
+
+def ensure_board_clone(root, data, repo):
+    clone = os.path.join(data, "boards", repo)
+    local = run_clone(root, repo)
+    url = f"https://github.com/{repo}.git"
+    if local:
+        ok, out = run(["git", "-C", local, "remote", "get-url", "origin"])
+        if ok and out:
+            url = out
+    if not os.path.isdir(os.path.join(clone, ".git")):
+        os.makedirs(clone, exist_ok=True)
+        run(["git", "init", "--quiet", clone])
+        run(["git", "-C", clone, "remote", "add", "origin", url])
+    else:
+        run(["git", "-C", clone, "remote", "set-url", "origin", url])
+    return clone
+
+
+def git_commit_board(clone, message):
+    ok_name, name, _ = run_stdout(["git", "-C", clone, "config", "user.name"])
+    ok_mail, mail, _ = run_stdout(["git", "-C", clone, "config", "user.email"])
+    ident = [] if (ok_name and name and ok_mail and mail) else ["-c", "user.name=factory", "-c", "user.email=factory@localhost"]
+    return run(["git", "-C", clone, *ident, "commit", "--quiet", "-m", message])
+
+
+def resolve_backlog_moves(backlog_dir, requested, prefix="FT"):
+    if not os.path.isdir(backlog_dir):
+        return []
+    entries = sorted(f for f in os.listdir(backlog_dir) if board.ITEM.match(f))
+    by_stem, by_label, by_digits = {}, {}, {}
+    for fname in entries:
+        by_stem[fname[:-3]] = fname
+        m = board.ITEM.match(fname)
+        if m.group(1):
+            lbl = fname.split("-", 1)[0]
+            by_label[lbl] = "" if lbl in by_label else fname
+        elif m.group(2):
+            lbl = f"{prefix}{int(m.group(2))}"
+            by_label[lbl] = "" if lbl in by_label else fname
+            by_digits[m.group(2)] = "" if m.group(2) in by_digits else fname
+    chosen, seen = [], set()
+    for tok in requested:
+        fname = by_stem.get(tok) or by_label.get(tok) or by_digits.get(tok) or ""
+        if not fname or fname in seen:
+            continue
+        seen.add(fname)
+        m = board.ITEM.match(fname)
+        label = fname.split("-", 1)[0] if m.group(1) else (f"{prefix}{int(m.group(2))}" if m.group(2) else fname[:-3])
+        chosen.append((label, fname))
+    return chosen
+
+
+def move():
+    """Move selected backlog/ items to new/ or stop/ on origin/factory_board and update state.json."""
+    payload = read_stdin_json()
+    if not isinstance(payload, dict):
+        sys.exit("move expects action JSON on standard input")
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    repo = str(args.get("repo") or "").strip()
+    if not NAME.match(repo):
+        sys.exit("valid OWNER/REPO is required")
+    to = str(args.get("to") or "").strip()
+    if to not in MOVE_TARGETS:
+        sys.exit("move target must be 'new' or 'stop'")
+    raw_items = args.get("items")
+    if not isinstance(raw_items, list):
+        sys.exit("move requires a non-empty items list")
+    items = list(dict.fromkeys(str(x).strip() for x in raw_items if MOVE_ITEM.match(str(x).strip())))
+    if not items:
+        sys.exit("move requires at least one valid item")
+
+    data = plugin_data()
+    root = factory_root()
+    os.makedirs(os.path.join(data, "boards"), exist_ok=True)
+    with open(os.path.join(data, "boards", ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        clone = ensure_board_clone(root, data, repo)
+        ref = f"+refs/heads/{board.BOARD_BRANCH}:refs/remotes/origin/{board.BOARD_BRANCH}"
+        for attempt in range(3):
+            ok, out = run(["git", "-C", clone, *CREDENTIALS, "fetch", "--quiet", "--no-tags", "origin", ref])
+            if not ok:
+                last = out.splitlines()[-1] if out else "fetch failed"
+                sys.exit(f"Could not fetch {board.BOARD_BRANCH}: {last[:220]}")
+            ok, out = run(["git", "-C", clone, "checkout", "--quiet", "--force", "-B", board.BOARD_BRANCH, f"origin/{board.BOARD_BRANCH}"])
+            if not ok:
+                sys.exit(f"Could not check out {board.BOARD_BRANCH}: {out[:200]}")
+            run(["git", "-C", clone, "clean", "-fd", "--quiet", ".factory"])
+
+            if not os.path.isfile(os.path.join(clone, ".factory", "factory.toml")):
+                sys.exit("The board has no .factory/factory.toml.")
+            board.TZ = None
+            try:
+                cfg, _, _ = board.load(clone)
+            except (SystemExit, Exception) as err:
+                sys.exit(f"The board does not read: {err}"[:240])
+            prefix = cfg.get("prefix", "FT")
+
+            backlog_dir = os.path.join(clone, ".factory", "backlog")
+            dest_dir = os.path.join(clone, ".factory", to)
+            os.makedirs(dest_dir, exist_ok=True)
+            chosen = resolve_backlog_moves(backlog_dir, items, prefix)
+            if not chosen:
+                sys.exit("Selected item(s) are no longer in backlog/.")
+            for _, fname in chosen:
+                if os.path.exists(os.path.join(dest_dir, fname)):
+                    sys.exit(f"{fname} already exists in {to}/.")
+            for _, fname in chosen:
+                ok, out = run(["git", "-C", clone, "mv", "--", f".factory/backlog/{fname}", f".factory/{to}/{fname}"])
+                if not ok:
+                    run(["git", "-C", clone, "reset", "--hard", f"origin/{board.BOARD_BRANCH}"])
+                    sys.exit(f"Could not move {fname}: {out[:200]}")
+
+            labels = [lbl for lbl, _ in chosen]
+            joined = ", ".join(labels) if len(labels) <= 6 else f"{', '.join(labels[:5])} (+{len(labels) - 5})"
+            ok, out = git_commit_board(clone, f"factory: {joined} backlog → {to}")
+            if not ok:
+                run(["git", "-C", clone, "reset", "--hard", f"origin/{board.BOARD_BRANCH}"])
+                sys.exit(f"Could not commit board move: {out[:200]}")
+
+            allowed = {f".factory/backlog/{f}" for _, f in chosen} | {f".factory/{to}/{f}" for _, f in chosen}
+            ok, changed_out, _ = run_stdout(["git", "-C", clone, "diff", "--name-only", f"origin/{board.BOARD_BRANCH}..HEAD"])
+            changed_paths = {p.strip() for p in changed_out.splitlines() if p.strip()}
+            if not ok or not changed_paths or not changed_paths.issubset(allowed):
+                run(["git", "-C", clone, "reset", "--hard", f"origin/{board.BOARD_BRANCH}"])
+                sys.exit("Refused board commit touching unexpected paths.")
+
+            if cfg.get("board") == "text":
+                board.TZ = None
+                cfg2, _, items2 = board.load(clone)
+                txt_path = os.path.join(clone, ".factory", "board.txt")
+                with open(txt_path, "w", encoding="utf-8") as f:
+                    f.write(board.render_text(cfg2, repo.split("/", 1)[1], items2))
+                run(["git", "-C", clone, "add", "--", ".factory/board.txt"])
+                has_diff, _ = run(["git", "-C", clone, "diff", "--cached", "--quiet"])
+                if not has_diff:
+                    git_commit_board(clone, "factory: board")
+
+            ok, out = run(["git", "-C", clone, *CREDENTIALS, "push", "origin", f"HEAD:refs/heads/{board.BOARD_BRANCH}"])
+            if ok:
+                run(["git", "-C", clone, "update-ref", f"refs/remotes/origin/{board.BOARD_BRANCH}", "HEAD"])
+                break
+            run(["git", "-C", clone, "reset", "--hard", f"origin/{board.BOARD_BRANCH}"])
+            low = out.lower()
+            if attempt < 2 and any(k in low for k in ("fetch first", "non-fast-forward", "stale info")):
+                continue
+            last = out.splitlines()[-1] if out else "push failed"
+            sys.exit(f"Could not push {board.BOARD_BRANCH}: {last[:240]}")
+
+        prev = load_state_or_seed(data, root)
+        runs = prune_runs(root, load_runs(data))
+        save_runs(data, runs)
+        prev_entries = [e for e in (prev.get("repos") or []) if isinstance(e, dict) and e.get("repo") != repo]
+        restore_unpacked_for_fit(prev_entries)
+        updated = draw(root, repo, clone, "", "", runs=runs)
+        entries = prev_entries + [updated]
+        entries.sort(key=lambda e: ("problem" in e, -e.get("yours", 0), e["repo"].lower()))
+        state = {
+            "version": 1,
+            "at": int(time.time()),
+            "root": display_root(root),
+            "coders": configured_coders(),
+            "repos": entries,
+        }
+        last_launched = prev.get("last_launched")
+        if isinstance(last_launched, dict) and time.time() - float(last_launched.get("at") or 0) < 300:
+            state["last_launched"] = last_launched
+        fit(state)
+        stamp_revs(entries)
+        write_state(data, state)
 
 
 def mark(argv):
@@ -837,6 +1129,9 @@ def mark(argv):
         session = current_session(prev_dict.get("session"))
         if session:
             rec["session"] = session
+        prev_coder = clean_coder(prev_dict.get("coder"))
+        if prev_coder:
+            rec["coder"] = prev_coder
         if isinstance(prev_dict.get("usage"), dict):
             rec["usage"] = prev_dict["usage"]
         runs[f"{repo}:{kind}"] = rec
@@ -861,6 +1156,8 @@ if __name__ == "__main__":
         turn_end()
     elif what == "launch":
         launch()
+    elif what == "move":
+        move()
     elif what == "mark":
         mark(sys.argv[2:])
     elif what == "page":

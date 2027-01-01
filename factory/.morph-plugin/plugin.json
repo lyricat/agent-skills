@@ -40,6 +40,30 @@
       "description": "Where factory run folders live (~/.factory by default; use a shared folder such as /opt/factory to share runs across users).",
       "default": "~/.factory",
       "env": "FACTORY_ROOT"
+    },
+    {
+      "key": "build_coder",
+      "type": "string",
+      "label": "Build coder",
+      "description": "Default coding agent for build runs (such as codex, claude, agy, grok, copilot, muse). Leave blank to keep unspecified.",
+      "placeholder": "Unspecified (default)",
+      "env": "FACTORY_BUILD_CODER"
+    },
+    {
+      "key": "review_coder",
+      "type": "string",
+      "label": "Review coder",
+      "description": "Default coding agent for review runs (such as codex, claude, agy, grok, copilot, muse). Leave blank to keep unspecified.",
+      "placeholder": "Unspecified (default)",
+      "env": "FACTORY_REVIEW_CODER"
+    },
+    {
+      "key": "ship_coder",
+      "type": "string",
+      "label": "Ship coder",
+      "description": "Default coding agent for conflict resolution and test fixes in ship runs. Leave blank to keep unspecified.",
+      "placeholder": "Unspecified (default)",
+      "env": "FACTORY_SHIP_CODER"
     }
   ],
   "jobs": [
@@ -106,6 +130,11 @@
             "repo": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            },
+            "coder": {
+              "type": "string",
+              "maxLength": 120,
+              "pattern": "^[^\\r\\n]*$"
             }
           }
         }
@@ -124,6 +153,11 @@
             "repo": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            },
+            "coder": {
+              "type": "string",
+              "maxLength": 120,
+              "pattern": "^[^\\r\\n]*$"
             }
           }
         }
@@ -152,6 +186,48 @@
               "items": {
                 "type": "string",
                 "pattern": "^(?:[A-Z]+[0-9]+|[0-9]{4})$"
+              }
+            },
+            "coder": {
+              "type": "string",
+              "maxLength": 120,
+              "pattern": "^[^\\r\\n]*$"
+            }
+          }
+        }
+      },
+      {
+        "name": "move",
+        "timeout": 60,
+        "command": "python3 \"${MORPH_PLUGIN_ROOT}/scripts/canvas.py\" move >/dev/null",
+        "schema": {
+          "type": "object",
+          "required": [
+            "repo",
+            "to",
+            "items"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+            },
+            "to": {
+              "type": "string",
+              "enum": [
+                "new",
+                "stop"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^(?:[A-Z]+[0-9]+|[0-9]{4}|[a-z0-9]+(?:-[a-z0-9]+)*)$"
               }
             }
           }

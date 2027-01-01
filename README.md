@@ -38,7 +38,7 @@
 - ship 在所有者确认后，或由定时任务（`ITEMS: auto`）自动处理 `ready/` 中审查仍然有效的条目：依次执行 `ship` 中的动作，默认是合并进目标分支、打新标签、推送目标分支，然后移入 `done/`。自动 ship 中合并冲突或测试失败的条目退回 `review/`。定时任务示例见 [`ship-cron.md`](factory/references/ship-cron.md)。
 - 对代理说 “factory clean”，它会列出 factory 在本机留下、可以删除的内容（临时目录和零散文件、已完成条目的 worktree 和已合并的本地分支、`/tmp` 中的残留、旧布局留下的目录）及其大小，经你确认后才删除。无法确认属于 factory 的 `/tmp` 文件和共享缓存不会列出。
 - 运行目录默认在 `~/.factory`。在任务中设置 `ROOT`（如 `/opt/factory`）可让本机所有用户共用同一套运行目录，一个用户的锁也会挡住其他用户对同一仓库的同类运行；需要一个共享的用户组，设置方法见 skill 中的 Shared root。
-- 在 Mister Morph 中可以把 `factory` 目录作为插件安装（`mistermorph plugins install ./factory`）：Console 侧边栏（及移动端 Plugins 入口）与对话侧栏都会提供看板工作台（`surface: "both"`，在对话侧栏打开时自动定位当前会话绑定的 Git 仓库），显示本机每个仓库的看板与条目讨论；点击 build、review、ship（勾选 `ready/` 条目）和 clean 会在各自独立的新对话中启动运行，并在条目卡片上实时显示关联会话的状态、等待审批/提问摘要与开销（点击可跳到对应会话，会话结束后自动刷新看板）；同时提供 `build`、`review`、`ship` 定时任务模板（`mistermorph plugins jobs`）。页面状态由 [`canvas.py`](factory/scripts/canvas.py) 写入。
+- 在 Mister Morph 中可以把 `factory` 目录作为插件安装（`mistermorph plugins install ./factory`）：Console 侧边栏（及移动端 Plugins 入口）与对话侧栏都会提供看板工作台（`surface: "both"`，在对话侧栏打开时自动定位当前会话绑定的 Git 仓库），显示本机每个仓库的看板、按月分组的 `done/` 归档页与条目讨论；支持勾选 `backlog/` 条目（或在详情抽屉内）直接移入 `new/` 或 `stop/`；可在插件配置中分别为 `build`、`review`、`ship` 设置默认 `coder`（留空即不指定），也可在看板各阶段动作旁查看和切换当前 `coder`，点击 build、review、ship（勾选 `ready/` 条目）和 clean 时会将当前 `coder` 作为动作参数展示并在各自独立的新对话中启动运行，同时在条目卡片上实时显示关联会话的状态、等待审批/提问摘要与开销（点击可跳到对应会话，会话结束后自动刷新看板）；另提供 `build`、`review`、`ship` 定时任务模板（`mistermorph plugins jobs`）。页面状态由 [`canvas.py`](factory/scripts/canvas.py) 写入。
 - 目标分支由 `.factory/factory.toml` 中的 `base` 决定，默认是 `master`。构建从这个分支开始，ship 也合并进这个分支。
 
 要让完成的条目合并进 `develop` 而不是 `master`，在该仓库看板的 `factory.toml` 中设置：

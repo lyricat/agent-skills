@@ -112,7 +112,7 @@ html, body {
 
 a { color: inherit; }
 
-:where(button, .ibtn, .chip, .qbtn, summary, label:has(> input), .close) {
+:where(button, .ibtn, .chip, .cbtn, .qbtn, summary, label:has(> input), .close) {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -265,8 +265,17 @@ h1 {
   color: var(--warn);
 }
 .drawn a.back {
+  margin-right: 8px;
+  color: var(--subtle);
   text-decoration-color: var(--line);
   text-underline-offset: 3px;
+  transition: color 0.12s, text-decoration-color 0.12s;
+}
+@media (hover: hover) {
+  .drawn a.back:hover {
+    color: var(--foreground);
+    text-decoration-color: var(--foreground);
+  }
 }
 
 .ibtn {
@@ -603,6 +612,21 @@ h1 {
 .chip.go:where(:active, .is-pressed):not(:disabled) {
   background: color-mix(in srgb, var(--warn) 20%, var(--card));
 }
+.chip.to-new {
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 42%, var(--line-soft));
+  background: color-mix(in srgb, var(--blue) 9%, var(--card));
+}
+@media (hover: hover) {
+  .chip.to-new:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--blue) 65%, var(--line));
+    background: color-mix(in srgb, var(--blue) 15%, var(--card));
+    color: var(--blue);
+  }
+}
+.chip.to-new:where(:active, .is-pressed):not(:disabled) {
+  background: color-mix(in srgb, var(--blue) 20%, var(--card));
+}
 .chip.running {
   color: var(--blue);
   border-color: var(--line-soft);
@@ -650,6 +674,154 @@ h1 {
   background: var(--selection);
 }
 .qbtn:disabled { opacity: 0.45; cursor: default; }
+
+/* Stage coder selector pill & popover options */
+.cbtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--ctl-sm);
+  max-width: 128px;
+  padding: 0 8px 0 10px;
+  border: var(--hair) solid var(--line-soft);
+  border-radius: 999px;
+  background: transparent;
+  font: 500 11.5px/1 var(--sans);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.cbtn.is-set {
+  color: var(--subtle);
+  border-color: var(--line);
+  background: var(--outline-bg);
+}
+.cbtn > .clbl {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cbtn > .clbl.cut {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.4em), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.4em), transparent);
+}
+.cbtn .caret {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: var(--placeholder);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.14s cubic-bezier(0.2, 0, 0, 1), stroke 0.12s;
+}
+@media (hover: hover) {
+  .cbtn:not(:disabled):hover {
+    border-color: var(--outline-line-hover);
+    background: var(--hover);
+    color: var(--foreground);
+  }
+  .cbtn.is-set:not(:disabled):hover {
+    background: var(--outline-bg-hover);
+  }
+  .cbtn:not(:disabled):hover .caret {
+    stroke: var(--muted-foreground);
+  }
+}
+.cbtn:where(:active, .is-pressed):not(:disabled) {
+  transform: scale(0.97);
+  background: var(--selection);
+  color: var(--foreground);
+}
+.cbtn[aria-expanded="true"] {
+  background: var(--selection);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.cbtn[aria-expanded="true"] .caret {
+  transform: rotate(180deg);
+  stroke: var(--foreground);
+}
+.cbtn:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+
+.cmenu {
+  min-width: 176px;
+  max-width: min(248px, calc(100vw - 24px));
+}
+.cmenu.above {
+  transform-origin: bottom left;
+  transform: translate3d(var(--mx, 0px), calc(var(--my, 0px) + 4px), 0) scale(0.97);
+}
+.cmenu.above.open {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0) scale(1);
+}
+.copt {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 31px;
+  padding: 4px 9px 4px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font: 500 12.5px/1.3 var(--sans);
+  color: var(--subtle);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+@media (hover: hover) {
+  .copt:hover {
+    background: var(--hover);
+    color: var(--foreground);
+  }
+}
+.copt[aria-selected="true"] {
+  background: var(--selection);
+  color: var(--foreground);
+}
+.copt:focus-visible { outline-offset: -1.5px; }
+.copt:where(:active, .is-pressed) { background: var(--selection); }
+.copt .clbl {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.copt .clbl.cut {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.8em), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.8em), transparent);
+}
+.copt .cright {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.copt .ctag {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--placeholder);
+}
+.copt .cchk {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.copt[aria-selected="true"] .cchk {
+  opacity: 1;
+}
 
 /* ---------- Item Rows & Morph BorderBeam ---------- */
 .items {
@@ -919,6 +1091,10 @@ button.live:where(:active, .is-pressed) {
   background: var(--warn);
   border-color: var(--warn);
 }
+.item[data-folder="backlog"] .pick input:checked + .pbox {
+  background: var(--blue);
+  border-color: var(--blue);
+}
 .pick input:checked + .pbox path { stroke-dashoffset: 0; }
 .pick input:focus-visible + .pbox {
   outline: 1.5px solid color-mix(in srgb, var(--blue) 68%, transparent);
@@ -1077,6 +1253,13 @@ button.live:where(:active, .is-pressed) {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+.bar .bar-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 6px;
 }
 .drawer.scrolled .bar {
   border-bottom-color: var(--line-soft);
@@ -1515,9 +1698,11 @@ button.live:where(:active, .is-pressed) {
 <span class=drawn id=drawn></span>
 </header>
 <main class=line id=line></main>
+<main class=archive id=archive hidden></main>
 <div class=state-box id=idle role=status></div>
 </div>
 <div class=rmenu id=repo-menu role=listbox aria-label="Repositories" hidden></div>
+<div class="rmenu cmenu" id=coder-menu role=listbox aria-label="Coder" hidden></div>
 <div id=details></div>
 <div id=toast class=toast role=alert hidden></div>
 <p id=say class=sr aria-live=polite></p>
@@ -1534,6 +1719,7 @@ button.live:where(:active, .is-pressed) {
   const ICON_CLEAN = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M3.25 4.5h9.5"/><path d="M6.25 4.5V3.25c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V4.5"/><path d="M4.6 4.5l.52 8.1c.04.64.57 1.15 1.22 1.15h3.32c.65 0 1.18-.51 1.22-1.15L11.4 4.5"/></svg>';
   const ICON_GH = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M6.25 3.25H3.75A1.25 1.25 0 0 0 2.5 4.5v7.75c0 .69.56 1.25 1.25 1.25h7.75c.69 0 1.25-.56 1.25-1.25V9.75"/><path d="M9.5 2.5h4v4M13.25 2.75 7.5 8.5"/></svg>';
   const ICON_CARET = '<svg class=caret viewBox="0 0 12 12" aria-hidden=true><path d="M2.75 4.5 6 7.75 9.25 4.5"/></svg>';
+  const ICON_CHECK = '<svg class=cchk viewBox="0 0 12 12" aria-hidden=true><path d="M2.4 6.3 4.9 8.7 9.6 3.5"/></svg>';
 
   // One device pixel for every hairline.
   function hair() {
@@ -1545,7 +1731,7 @@ button.live:where(:active, .is-pressed) {
 
   // Hold .is-pressed briefly so quick taps show feedback, and drop it if a touch becomes a scroll.
   (() => {
-    const sel = "button,.ibtn,.chip,.qbtn,.pick,[role=button],[role=option]";
+    const sel = "button,.ibtn,.chip,.cbtn,.qbtn,.pick,[role=button],[role=option]";
     let el = null, at = 0, tm = 0;
     const show = (b) => { clearTimeout(tm); tm = 0; b.classList.add("is-pressed"); at = performance.now(); };
     addEventListener("pointerdown", (e) => {
@@ -1761,22 +1947,156 @@ button.live:where(:active, .is-pressed) {
   const inFlight = new Map(); // reqId -> {action, repo, args, timer}
   let menuOpen = false;
   let menuHideTimer = 0;
+  let coderMenuRun = "";    // "build" | "review" | "ship" while #coder-menu is open
+  let coderMenuHideTimer = 0;
+  let coderOverrides = {};  // run -> {value, base} when overridden in Canvas against plugin default `base`
   let toastTimer = 0;
   let toastHideTimer = 0;
   let autoRefreshTimer = 0;
   let opened = null;        // the open thread
   let opener = null;        // the entry that opened it
+  let archiveOpen = false;  // true while viewing the full month-grouped Done archive
+  let archivePendingRepo = ""; // repo waiting on refresh before opening its Done archive
+  let archiveOpener = null; // the "All N done" link that opened the archive
   let liveSessions = {};    // opaque session -> "running" | "waiting" | "done" | "error" | "idle"
   let prevLiveSessions = {};
   let sessionsAnswered = false;
   let watchedKey = "";
   const picked = new Map(); // repo -> Set of ready item IDs ticked
-  const started = new Map(); // "repo:run" -> {at, wall, session, items} for tasks started here
+  const backlogPicked = new Map(); // repo -> Set of backlog item tokens ticked
+  const started = new Map(); // "repo:run" -> {at, wall, session, items, coder} for tasks started here
 
   const RUN_LABEL = { build: "Build", review: "Review", ship: "Ship", clean: "Clean" };
   const RUN_ING = { build: "Building", review: "Reviewing", ship: "Shipping" };
   const STAGE = ["backlog", "new", "review", "ready", "done"];
+  const CODER_PRESETS = [
+    { value: "codex", label: "Codex", short: "Codex" },
+    { value: "claude", label: "Claude Code", short: "Claude" },
+    { value: "agy", label: "Antigravity", short: "Antigravity" },
+    { value: "grok", label: "Grok Build", short: "Grok" },
+    { value: "copilot", label: "Copilot", short: "Copilot" },
+    { value: "muse", label: "Muse Code", short: "Muse" },
+  ];
+  const CODER_ALIASES = {
+    "codex": "codex",
+    "claude": "claude",
+    "claude code": "claude",
+    "cc": "claude",
+    "agy": "agy",
+    "antigravity": "agy",
+    "grok": "grok",
+    "grok build": "grok",
+    "copilot": "copilot",
+    "github copilot": "copilot",
+    "muse": "muse",
+    "muse code": "muse",
+  };
+  const UNSPECIFIED_CODERS = new Set(["", "default", "auto", "unspecified", "none"]);
   const isBg = (name) => name === "refresh" || name === "status";
+
+  function normalizeCoder(raw) {
+    const clean = String(raw || "").replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+    if (!clean || clean.length > 120 || UNSPECIFIED_CODERS.has(clean.toLowerCase())) return "";
+    return CODER_ALIASES[clean.toLowerCase()] || clean;
+  }
+
+  function pluginDefaultCoder(run) {
+    const map = state && state.coders && typeof state.coders === "object" ? state.coders : null;
+    return map ? normalizeCoder(map[run]) : "";
+  }
+
+  function selectedCoder(run) {
+    const base = pluginDefaultCoder(run);
+    const ov = coderOverrides && coderOverrides[run];
+    if (ov && typeof ov === "object" && normalizeCoder(ov.base) === base && typeof ov.value === "string") {
+      return normalizeCoder(ov.value);
+    }
+    return base;
+  }
+
+  function coderOptionsFor(run) {
+    const base = pluginDefaultCoder(run);
+    const cur = selectedCoder(run);
+    const emptyLabel = base ? "Unspecified" : "Default";
+    const opts = [{ value: "", label: emptyLabel, short: emptyLabel, isPluginDefault: !base }];
+    const known = new Set(CODER_PRESETS.map((p) => p.value));
+    for (const extra of [base, cur]) {
+      if (extra && !known.has(extra)) {
+        known.add(extra);
+        opts.push({ value: extra, label: extra, short: extra, isPluginDefault: extra === base });
+      }
+    }
+    for (const p of CODER_PRESETS) {
+      opts.push({ value: p.value, label: p.label, short: p.short, isPluginDefault: p.value === base });
+    }
+    return opts;
+  }
+
+  function coderDisplayOf(run, coderVal) {
+    const val = normalizeCoder(coderVal);
+    const found = coderOptionsFor(run).find((o) => o.value === val);
+    if (found) return found;
+    return val ? { value: val, label: val, short: val, isPluginDefault: false } : { value: "", label: "Default", short: "Default", isPluginDefault: true };
+  }
+
+  function coderArgFor(run) {
+    const cur = selectedCoder(run);
+    if (cur) return cur;
+    return pluginDefaultCoder(run) ? "unspecified" : "default";
+  }
+
+  function saveUIState() {
+    post({ type: "ui_state", value: { repo: chosen, coders: coderOverrides } });
+  }
+
+  function restoreCoderOverrides(raw) {
+    if (!raw || typeof raw !== "object") return;
+    const next = {};
+    for (const run of ["build", "review", "ship"]) {
+      const entry = raw[run];
+      if (entry && typeof entry === "object" && typeof entry.value === "string") {
+        next[run] = { value: normalizeCoder(entry.value), base: normalizeCoder(entry.base) };
+      }
+    }
+    coderOverrides = next;
+  }
+
+  function setCoderChoice(run, nextRaw) {
+    const base = pluginDefaultCoder(run);
+    const next = normalizeCoder(nextRaw);
+    if (next === base) {
+      delete coderOverrides[run];
+    } else {
+      coderOverrides[run] = { value: next, base };
+    }
+    saveUIState();
+  }
+
+  function markCoderCuts(root = document) {
+    for (const el of root.querySelectorAll(".cbtn > .clbl, .copt .clbl")) {
+      el.classList.toggle("cut", el.scrollWidth > el.clientWidth + 1);
+    }
+  }
+
+  function coderControlHTML(run, locked = false, runningCoder = null) {
+    if (runningCoder !== null) {
+      const active = normalizeCoder(runningCoder);
+      if (!active) return "";
+      const disp = coderDisplayOf(run, active);
+      const tip = `${RUN_LABEL[run]} coder: ${disp.label}`;
+      return `<button type=button class="cbtn is-set" disabled title="${esc(tip)}" aria-label="${esc(tip)}"><span class=clbl>${esc(disp.short)}</span></button>`;
+    }
+    const cur = selectedCoder(run);
+    const base = pluginDefaultCoder(run);
+    const disp = coderDisplayOf(run, cur);
+    const suffix = cur
+      ? (cur === base ? " (plugin default)" : "")
+      : " (unspecified)";
+    const tip = `${RUN_LABEL[run]} coder: ${disp.label}${suffix}`;
+    const expanded = coderMenuRun === run;
+    const cls = `cbtn${cur ? " is-set" : ""}`;
+    return `<button type=button class="${cls}" data-coder-run="${esc(run)}" aria-haspopup=listbox aria-expanded=${expanded}${locked ? " disabled" : ""} title="${esc(tip)}" aria-label="${esc(tip)}"><span class=clbl>${esc(disp.short)}</span>${ICON_CARET}</button>`;
+  }
 
   const can = (name) => actions.includes(name);
   const runs = (name) => can(name);
@@ -1786,6 +2106,35 @@ button.live:where(:active, .is-pressed) {
   const repos = () => (state && Array.isArray(state.repos) ? state.repos : []);
   const current = () => repos().find((r) => r.repo === chosen) || repos()[0] || null;
   const picks = (repo) => { if (!picked.has(repo)) picked.set(repo, new Set()); return picked.get(repo); };
+  const bPicks = (repo) => { if (!backlogPicked.has(repo)) backlogPicked.set(repo, new Set()); return backlogPicked.get(repo); };
+
+  function backlogTokenOf(li, idCounts) {
+    const id = String(li.dataset.id || "").trim();
+    if (/^(?:[A-Z]+\d+|\d{4})$/.test(id) && (idCounts.get(id) || 0) <= 1) return id;
+    const file = String(li.dataset.file || "").trim();
+    const base = file.split("/").pop() || "";
+    return base.endsWith(".md") ? base.slice(0, -3) : (id || base);
+  }
+
+  function syncArchiveView() {
+    const hasArch = Boolean($("archive").innerHTML);
+    if (archiveOpen && !hasArch) archiveOpen = false;
+    $("line").hidden = archiveOpen;
+    $("archive").hidden = !archiveOpen;
+  }
+
+  function decorateArchiveLinks(repo) {
+    for (const a of document.querySelectorAll("#archive a.t")) {
+      const href = a.dataset.href || a.getAttribute("href") || "";
+      if (href.startsWith("#")) a.dataset.href = href;
+      const targetId = a.dataset.href ? a.dataset.href.slice(1) : "";
+      if (repo && !repo.problem && targetId && document.getElementById(targetId)) {
+        a.setAttribute("href", "#" + targetId);
+      } else {
+        a.removeAttribute("href");
+      }
+    }
+  }
 
   function syncWorkspaceContext(ctx) {
     if (!chat) return false;
@@ -1875,6 +2224,8 @@ button.live:where(:active, .is-pressed) {
       const summary = typeof info.ask_summary === "string" ? info.ask_summary.trim() : "";
       text = summary ? `${prefix}: ${summary}` : prefix;
     }
+    const coder = info && info.coder ? coderDisplayOf(info.run, info.coder).short : "";
+    if (coder) text += ` · ${coder}`;
     const spend = info ? formatSpend(info.usage) : "";
     if (spend) text += ` · ${spend}`;
     if (linkable) text += " · open conversation";
@@ -1905,7 +2256,8 @@ button.live:where(:active, .is-pressed) {
       const waiting_kind = typeof a.waiting_kind === "string" ? a.waiting_kind : "";
       const ask_summary = typeof a.ask_summary === "string" ? a.ask_summary : "";
       const usage = a.usage && typeof a.usage === "object" ? a.usage : null;
-      byRun.set(a.run, { run: a.run, items, session, mode, waiting_kind, ask_summary, usage });
+      const coder = normalizeCoder(a.coder);
+      byRun.set(a.run, { run: a.run, items, session, mode, waiting_kind, ask_summary, usage, coder });
     }
 
     const at = (state && Number(state.at)) || 0;
@@ -1923,7 +2275,7 @@ button.live:where(:active, .is-pressed) {
       }
       if (!byRun.has(run)) {
         const mode = st === "waiting" ? "waiting" : "running";
-        byRun.set(run, { run, items: rec.items || [], session: rec.session || "", mode, waiting_kind: "", ask_summary: "", usage: null });
+        byRun.set(run, { run, items: rec.items || [], session: rec.session || "", mode, waiting_kind: "", ask_summary: "", usage: null, coder: rec.coder || "" });
       } else {
         const cur = byRun.get(run);
         if (!cur.session && rec.session) {
@@ -1931,6 +2283,7 @@ button.live:where(:active, .is-pressed) {
           if (st === "waiting") cur.mode = "waiting";
         }
         if (!cur.items.length && rec.items && rec.items.length) cur.items = rec.items;
+        if (!cur.coder && rec.coder) cur.coder = rec.coder;
       }
     }
 
@@ -2023,6 +2376,7 @@ button.live:where(:active, .is-pressed) {
   function openMenu(focusItem) {
     const all = repos(), repo = current(), btn = $("repo-btn"), menu = $("repo-menu");
     if (all.length < 2 || !btn) return;
+    closeCoderMenu(true);
     tooltip.hide();
     clearTimeout(menuHideTimer);
     menuOpen = true;
@@ -2055,6 +2409,68 @@ button.live:where(:active, .is-pressed) {
     menuHideTimer = setTimeout(() => { if (!menuOpen) menu.hidden = true; }, 120);
   }
 
+  // ---- Stage coder menu ----
+  function coderTrigger(run) {
+    return run ? document.querySelector(`button.cbtn[data-coder-run="${CSS.escape(run)}"]`) : null;
+  }
+
+  function fillCoderMenu(run) {
+    const menu = $("coder-menu");
+    const cur = selectedCoder(run);
+    const opts = coderOptionsFor(run);
+    menu.setAttribute("aria-label", `${RUN_LABEL[run]} coder`);
+    menu.innerHTML = opts.map((o) => {
+      const sel = o.value === cur;
+      const tag = o.isPluginDefault && o.value ? `<span class=ctag>default</span>` : "";
+      return `<button type=button class=copt role=option data-coder-opt="${esc(o.value)}" aria-selected="${sel}"><span class=clbl>${esc(o.label)}</span><span class=cright>${tag}${ICON_CHECK}</span></button>`;
+    }).join("");
+    markCoderCuts(menu);
+  }
+
+  function openCoderMenu(run, btn, focusItem) {
+    if (!run || !btn) return;
+    closeMenu(true);
+    tooltip.hide();
+    clearTimeout(coderMenuHideTimer);
+    if (coderMenuRun && coderMenuRun !== run) {
+      const prevBtn = coderTrigger(coderMenuRun);
+      if (prevBtn) prevBtn.setAttribute("aria-expanded", "false");
+    }
+    coderMenuRun = run;
+    btn.setAttribute("aria-expanded", "true");
+    const menu = $("coder-menu");
+    fillCoderMenu(run);
+    menu.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    const x = Math.min(Math.max(12, r.left), Math.max(12, innerWidth - mw - 12));
+    const below = r.bottom + 5 + mh <= innerHeight - 12 || r.top - 5 - mh < 12;
+    const y = below ? Math.round(r.bottom + 5) : Math.round(r.top - mh - 5);
+    menu.classList.toggle("above", !below);
+    menu.style.setProperty("--mx", Math.round(x) + "px");
+    menu.style.setProperty("--my", y + "px");
+    requestAnimationFrame(() => {
+      menu.classList.add("open");
+      if (focusItem) {
+        const cur = menu.querySelector('[aria-selected="true"]') || menu.querySelector(".copt");
+        if (cur) cur.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function closeCoderMenu(instant) {
+    const menu = $("coder-menu");
+    if (!coderMenuRun && menu.hidden) return;
+    const prev = coderMenuRun;
+    coderMenuRun = "";
+    const btn = coderTrigger(prev);
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    menu.classList.remove("open");
+    clearTimeout(coderMenuHideTimer);
+    if (instant) { menu.hidden = true; return; }
+    coderMenuHideTimer = setTimeout(() => { if (!coderMenuRun) menu.hidden = true; }, 120);
+  }
+
   // ---- Drawing ----
   function render() {
     if (opened) { waiting = true; return; }
@@ -2075,8 +2491,6 @@ button.live:where(:active, .is-pressed) {
       sumEl.innerHTML = "";
     }
 
-    drawTop(repo);
-
     const key = repo ? repo.repo + "@" + repo.rev : "";
     if (key !== drawn) {
       drawn = key;
@@ -2085,6 +2499,23 @@ button.live:where(:active, .is-pressed) {
         const st = idle.closest(".st");
         if (st) st.classList.add("empty");
         idle.remove();
+      }
+      $("archive").innerHTML = repo && !repo.problem && typeof repo.archive === "string" ? repo.archive : "";
+      if (repo && !repo.problem && repo.archive_z) {
+        unpackAny(repo.archive_z).then((archHtml) => {
+          if (drawn !== key) return;
+          $("archive").innerHTML = typeof archHtml === "string" ? archHtml : "";
+          if (archivePendingRepo && repo.repo === archivePendingRepo && $("archive").innerHTML) {
+            archivePendingRepo = "";
+            archiveOpen = true;
+          }
+          syncArchiveView();
+          drawTop(current());
+          decorateArchiveLinks(current());
+        }, () => {});
+      } else if (archivePendingRepo && repo && repo.repo === archivePendingRepo && $("archive").innerHTML) {
+        archivePendingRepo = "";
+        archiveOpen = true;
       }
       const plain = repo && !repo.problem && Array.isArray(repo.details) ? repo.details : [];
       $("details").innerHTML = plain.map((d) => d.html).join("");
@@ -2096,6 +2527,8 @@ button.live:where(:active, .is-pressed) {
         }, () => { if (drawn === key) showToast("This web view cannot unpack threads; open items on GitHub."); });
       }
     }
+    syncArchiveView();
+    drawTop(repo);
     syncWatch();
     drawIdle(repo);
     decorate(repo);
@@ -2119,15 +2552,22 @@ button.live:where(:active, .is-pressed) {
       : "No board yet.";
   }
 
-  async function unpack(text) {
+  async function unpackAny(text) {
     const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
-    const threads = JSON.parse(await new Response(stream).text());
+    return JSON.parse(await new Response(stream).text());
+  }
+
+  async function unpack(text) {
+    const threads = await unpackAny(text);
     return Array.isArray(threads) ? threads : [];
   }
 
   function drawTop(repo) {
     const parts = [];
+    if (archiveOpen && repo && !repo.problem) {
+      parts.push(`<a class=back href="#board">Back to the board</a>`);
+    }
     if (repo && repo.drawn) {
       const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
       const cls = repo.note ? "stamp stale" : "stamp";
@@ -2150,9 +2590,9 @@ button.live:where(:active, .is-pressed) {
     $("drawn").innerHTML = parts.join("");
   }
 
-  // What the page adds to the drawn board: per-item BorderBeam + textless live marks, checkboxes on ready items, and stage pills.
+  // What the page adds to the drawn board: per-item BorderBeam + textless live marks, checkboxes on backlog & ready items, and stage pills.
   function decorate(repo) {
-    for (const old of document.querySelectorAll(".acts,.pick,.live,.beam-canvas")) old.remove();
+    for (const old of document.querySelectorAll(".acts,.bar-acts,.pick,.live,.beam-canvas")) old.remove();
     for (const st of document.querySelectorAll("#line > .st.has-live")) st.classList.remove("has-live");
     for (const li of document.querySelectorAll(".item.is-work,.item.is-ship,.item.is-wait")) {
       li.classList.remove("is-work", "is-ship", "is-wait");
@@ -2162,8 +2602,14 @@ button.live:where(:active, .is-pressed) {
       if (tm) mr.replaceWith(tm);
     }
     if (!repo || repo.problem) {
+      closeCoderMenu(true);
       kickBeams();
       return;
+    }
+    for (const a of document.querySelectorAll("#line .more a")) {
+      a.setAttribute("href", "#archive");
+      a.removeAttribute("target");
+      a.removeAttribute("rel");
     }
     for (const a of document.querySelectorAll(".item a.t")) {
       const li = a.closest(".item");
@@ -2174,12 +2620,11 @@ button.live:where(:active, .is-pressed) {
         a.setAttribute("href", "#" + targetId);
         a.removeAttribute("target");
         a.removeAttribute("rel");
-      } else if (repo.github_url && li && li.dataset.file) {
-        a.setAttribute("href", `${repo.github_url}/blob/factory_board/${li.dataset.file}`);
       } else {
         a.removeAttribute("href");
       }
     }
+    decorateArchiveLinks(repo);
 
     const live = liveRunsOf(repo);
     for (const li of document.querySelectorAll(".item[data-id]")) {
@@ -2206,6 +2651,54 @@ button.live:where(:active, .is-pressed) {
       const detail = link && document.getElementById(link.getAttribute("href").slice(1));
       const barSpan = detail && detail.querySelector(".bar > span");
       if (barSpan) barSpan.insertAdjacentHTML("beforeend", liveBadgeHTML(info));
+    }
+
+    const bMine = bPicks(repo.repo);
+    const backlogRaw = [...document.querySelectorAll('.item[data-folder="backlog"]')];
+    const backlogIdCounts = new Map();
+    for (const li of backlogRaw) {
+      const id = String(li.dataset.id || "").trim();
+      backlogIdCounts.set(id, (backlogIdCounts.get(id) || 0) + 1);
+    }
+    const backlog = [];
+    for (const li of backlogRaw) {
+      const tok = backlogTokenOf(li, backlogIdCounts);
+      if (!/^(?:[A-Z]+\d+|\d{4}|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(tok)) continue;
+      li.dataset.moveId = tok;
+      backlog.push(li);
+    }
+    const backlogThere = new Set(backlog.map((li) => li.dataset.moveId));
+    for (const tok of [...bMine]) if (!backlogThere.has(tok)) bMine.delete(tok);
+
+    const moveFlight = [...inFlight.values()].find((f) => f.action === "move" && f.repo === repo.repo) || null;
+    const moving = Boolean(moveFlight);
+    if (runs("move")) {
+      const moveDis = moving || (hasExclusive() && !hasAction("move", repo.repo));
+      for (const li of backlog) {
+        const tok = li.dataset.moveId;
+        const label = document.createElement("label");
+        label.className = "pick";
+        label.innerHTML =
+          `<input type=checkbox${bMine.has(tok) ? " checked" : ""}${moving ? " disabled" : ""}>` +
+          `<svg class=pbox viewBox="0 0 14 14" aria-hidden=true><path pathLength=1 d="M3.1 7.3 5.8 9.9 10.9 4.3"/></svg>` +
+          `<span class=sr>Select ${esc(tok)}</span>`;
+        const meta = li.querySelector(".meta > span");
+        meta.insertBefore(label, meta.firstChild);
+
+        const link = li.querySelector("a.t");
+        const href = link && (link.dataset.href || link.getAttribute("href") || "");
+        const detail = href && href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+        const closeBtn = detail && detail.querySelector(".bar .close");
+        if (detail && closeBtn) {
+          detail.dataset.moveId = tok;
+          const barActs = document.createElement("span");
+          barActs.className = "bar-acts";
+          barActs.innerHTML =
+            `<button type=button class="chip to-new" data-act=drawer-move data-to=new data-move-id="${esc(tok)}"${moveDis ? " disabled" : ""}><span>To new</span></button>` +
+            `<button type=button class=chip data-act=drawer-move data-to=stop data-move-id="${esc(tok)}"${moveDis ? " disabled" : ""}><span>Stop</span></button>`;
+          closeBtn.before(barActs);
+        }
+      }
     }
 
     const mine = picks(repo.repo);
@@ -2263,35 +2756,66 @@ button.live:where(:active, .is-pressed) {
       return `<button type=button class="${cls}"${attr} aria-busy=true title="${esc(tip)}">${inner}</button>`;
     };
 
+    if (moving) {
+      const to = moveFlight && moveFlight.args && moveFlight.args.to === "stop" ? "stop" : "new";
+      const n = (moveFlight && moveFlight.args && Array.isArray(moveFlight.args.items) && moveFlight.args.items.length) || bMine.size;
+      const lbl = `${to === "stop" ? "Stop" : "To new"}${n ? " (" + n + ")" : ""}`;
+      add("backlog", runningChip("build", "backlog", null, true, "", lbl));
+    } else if (runs("move") && backlog.length) {
+      add("backlog", backlogControls(bMine.size, backlog.length, otherLocked("move")));
+    }
+
     for (const [stage, run] of [["new", "build"], ["review", "review"]]) {
       const pending = isActionPending(repo.repo, run);
       const info = live.byRun.get(run);
       if (pending || info) {
-        add(stage, runningChip(run, stage, info, pending));
+        const runningCoder = pending ? selectedCoder(run) : (info && info.coder) || "";
+        add(stage, runningChip(run, stage, info, pending) + coderControlHTML(run, true, runningCoder));
       } else if (runs(run) && count(stage)) {
-        add(stage, `<button type=button class=chip data-act=${run}${otherLocked(run) ? " disabled" : ""}><span>${RUN_LABEL[run]}</span></button>`);
+        const locked = otherLocked(run);
+        add(stage, `<button type=button class=chip data-act=${run}${locked ? " disabled" : ""}><span>${RUN_LABEL[run]}</span></button>` + coderControlHTML(run, locked));
       }
     }
 
     if (shipping) {
       const pending = isActionPending(repo.repo, "ship");
       const n = (shipLive && shipLive.items && shipLive.items.length) || mine.size;
-      add("ready", runningChip("ship", "ready", shipLive, pending, "go", `Ship${n ? " (" + n + ")" : ""}`));
+      const runningCoder = pending ? selectedCoder("ship") : (shipLive && shipLive.coder) || "";
+      add("ready", runningChip("ship", "ready", shipLive, pending, "go", `Ship${n ? " (" + n + ")" : ""}`) + coderControlHTML("ship", true, runningCoder));
     } else if (runs("ship") && ready.length) {
       add("ready", shipControls(mine.size, ready.length, otherLocked("ship")));
     }
 
+    markCoderCuts(document);
+    if (coderMenuRun) {
+      if (coderTrigger(coderMenuRun)) fillCoderMenu(coderMenuRun);
+      else closeCoderMenu(true);
+    }
     kickBeams();
+  }
+
+  function backlogControls(n, total, locked) {
+    const toNew = n
+      ? `<button type=button class="chip to-new" data-act=move-new${locked ? " disabled" : ""}><span>To new (${n})</span></button>`
+      : `<button type=button class=chip disabled title="Tick items below to move to new/"><span>To new</span></button>`;
+    const toStop = n
+      ? `<button type=button class=chip data-act=move-stop${locked ? " disabled" : ""}><span>Stop (${n})</span></button>`
+      : `<button type=button class=chip disabled title="Tick items below to move to stop/"><span>Stop</span></button>`;
+    const all = total > 1
+      ? `<button type=button class=qbtn data-act=pick-backlog-all${locked ? " disabled" : ""}>${n === total ? "Clear" : "All"}</button>`
+      : "";
+    return toNew + toStop + all;
   }
 
   function shipControls(n, total, locked) {
     const btn = n
       ? `<button type=button class="chip go" data-act=ship${locked ? " disabled" : ""}><span>Ship (${n})</span></button>`
       : `<button type=button class=chip disabled title="Tick items below to ship"><span>Ship</span></button>`;
+    const coder = coderControlHTML("ship", locked);
     const all = total > 1
       ? `<button type=button class=qbtn data-act=pick-all${locked ? " disabled" : ""}>${n === total ? "Clear" : "All"}</button>`
       : "";
-    return btn + all;
+    return btn + coder + all;
   }
 
   // ---- Actions ----
@@ -2356,9 +2880,18 @@ button.live:where(:active, .is-pressed) {
     if (message.ok) {
       const session = resolveLaunchedSession(action, finishedRepo, message.session);
       if (action === "ship" && finishedRepo) picks(finishedRepo).clear();
+      if (action === "move" && finishedRepo) {
+        const moved = finishedArgs && Array.isArray(finishedArgs.items) ? finishedArgs.items.map(String) : [];
+        const bMine = bPicks(finishedRepo);
+        for (const tok of moved) bMine.delete(tok);
+        if (opened && opened.dataset.moveId && moved.includes(opened.dataset.moveId)) {
+          close();
+        }
+      }
       if ((action === "build" || action === "review" || action === "ship") && finishedRepo) {
         const items = action === "ship" && finishedArgs && Array.isArray(finishedArgs.items) ? finishedArgs.items : [];
-        started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now(), session, items });
+        const coder = finishedArgs && typeof finishedArgs.coder === "string" ? normalizeCoder(finishedArgs.coder) : "";
+        started.set(finishedRepo + ":" + action, { at: (state && Number(state.at)) || 0, wall: Date.now(), session, items, coder });
       } else if (action === "clean" && session && canOpenSession) {
         post({ type: "open_session", session });
       }
@@ -2383,7 +2916,11 @@ button.live:where(:active, .is-pressed) {
       if (trigger) trigger.focus({ preventScroll: true });
       if (next && next !== chosen) {
         chosen = next;
-        post({ type: "ui_state", value: { repo: chosen } });
+        archiveOpen = false;
+        archivePendingRepo = "";
+        archiveOpener = null;
+        closeCoderMenu(true);
+        saveUIState();
         render();
         scrollTo(0, 0);
       }
@@ -2391,6 +2928,45 @@ button.live:where(:active, .is-pressed) {
     }
 
     if (menuOpen && !event.target.closest("#repo-menu")) closeMenu();
+
+    const cbtn = event.target.closest("button.cbtn[data-coder-run]");
+    if (cbtn) {
+      const run = cbtn.dataset.coderRun;
+      coderMenuRun === run ? closeCoderMenu() : openCoderMenu(run, cbtn, event.detail === 0);
+      return;
+    }
+
+    const copt = event.target.closest(".copt");
+    if (copt) {
+      const run = coderMenuRun;
+      const next = copt.dataset.coderOpt || "";
+      closeCoderMenu();
+      if (run) {
+        setCoderChoice(run, next);
+        decorate(current());
+        coderTrigger(run)?.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (coderMenuRun && !event.target.closest("#coder-menu")) closeCoderMenu();
+
+    const qbAll = event.target.closest("button.qbtn[data-act='pick-backlog-all']");
+    if (qbAll) {
+      const repo = current();
+      if (!repo) return;
+      const boxes = [...document.querySelectorAll('.item[data-folder="backlog"] .pick input:not(:disabled)')];
+      const mine = bPicks(repo.repo);
+      const selectAll = mine.size < boxes.length;
+      for (const box of boxes) {
+        const tok = box.closest(".item").dataset.moveId;
+        box.checked = selectAll;
+        if (tok) selectAll ? mine.add(tok) : mine.delete(tok);
+      }
+      const acts = qbAll.closest(".acts");
+      if (acts) acts.innerHTML = backlogControls(mine.size, boxes.length, false);
+      return;
+    }
 
     const qbtn = event.target.closest("button.qbtn[data-act='pick-all']");
     if (qbtn) {
@@ -2405,7 +2981,10 @@ button.live:where(:active, .is-pressed) {
         selectAll ? mine.add(id) : mine.delete(id);
       }
       const acts = qbtn.closest(".acts");
-      if (acts) acts.innerHTML = shipControls(mine.size, boxes.length, false);
+      if (acts) {
+        acts.innerHTML = shipControls(mine.size, boxes.length, false);
+        markCoderCuts(acts);
+      }
       return;
     }
 
@@ -2417,30 +2996,54 @@ button.live:where(:active, .is-pressed) {
     }
 
     const button = event.target.closest("button[data-act]");
-    if (!button || button.dataset.act === "pick-all") return;
+    if (!button || button.dataset.act === "pick-all" || button.dataset.act === "pick-backlog-all") return;
     tooltip.hide();
+    closeCoderMenu(true);
     const repo = current(), action = button.dataset.act;
     if (action === "refresh") ask("refresh", {});
     else if (action === "clean") ask("clean", {});
     else if (!repo) return;
-    else if (action === "ship") {
+    else if (action === "move-new" || action === "move-stop") {
+      const mine = bPicks(repo.repo);
+      const items = [...document.querySelectorAll('.item[data-folder="backlog"]')]
+        .map((li) => li.dataset.moveId)
+        .filter((tok) => tok && mine.has(tok));
+      if (items.length) ask("move", { repo: repo.repo, to: action === "move-stop" ? "stop" : "new", items });
+    } else if (action === "drawer-move") {
+      const tok = button.dataset.moveId;
+      const to = button.dataset.to === "stop" ? "stop" : "new";
+      if (tok) ask("move", { repo: repo.repo, to, items: [tok] });
+    } else if (action === "ship") {
       const items = [...document.querySelectorAll('.item[data-folder="ready"]')].map((li) => li.dataset.id).filter((id) => picks(repo.repo).has(id));
-      if (items.length) ask("ship", { repo: repo.repo, items });
+      if (items.length) ask("ship", { repo: repo.repo, items, coder: coderArgFor("ship") });
+    } else if (action === "build" || action === "review") {
+      ask(action, { repo: repo.repo, coder: coderArgFor(action) });
     } else ask(action, { repo: repo.repo });
   });
 
   document.addEventListener("change", (event) => {
     const box = event.target.closest(".pick input");
     if (!box) return;
-    const repo = current(), id = box.closest(".item").dataset.id;
-    if (!repo) return;
-    box.checked ? picks(repo.repo).add(id) : picks(repo.repo).delete(id);
+    const repo = current(), li = box.closest(".item");
+    if (!repo || !li) return;
+    const folder = li.dataset.folder;
     const st = box.closest(".st"), acts = st && st.querySelector(".acts");
     const total = st ? st.querySelectorAll(".pick input").length : 0;
-    if (acts) acts.innerHTML = shipControls(picks(repo.repo).size, total, false);
+    if (folder === "backlog") {
+      const tok = li.dataset.moveId;
+      if (tok) box.checked ? bPicks(repo.repo).add(tok) : bPicks(repo.repo).delete(tok);
+      if (acts) acts.innerHTML = backlogControls(bPicks(repo.repo).size, total, false);
+      return;
+    }
+    const id = li.dataset.id;
+    box.checked ? picks(repo.repo).add(id) : picks(repo.repo).delete(id);
+    if (acts) {
+      acts.innerHTML = shipControls(picks(repo.repo).size, total, false);
+      markCoderCuts(acts);
+    }
   });
 
-  // Keyboard navigation in the repository menu.
+  // Keyboard navigation in the repository and coder menus.
   $("repo-menu").addEventListener("keydown", (event) => {
     const opts = [...$("repo-menu").querySelectorAll(".ropt")];
     if (!opts.length) return;
@@ -2452,11 +3055,23 @@ button.live:where(:active, .is-pressed) {
     else if (event.key === "Tab") { closeMenu(); }
   });
 
+  $("coder-menu").addEventListener("keydown", (event) => {
+    const opts = [...$("coder-menu").querySelectorAll(".copt")];
+    if (!opts.length) return;
+    const idx = opts.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") { event.preventDefault(); opts[(idx + 1) % opts.length].focus(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); opts[(idx - 1 + opts.length) % opts.length].focus(); }
+    else if (event.key === "Home") { event.preventDefault(); opts[0].focus(); }
+    else if (event.key === "End") { event.preventDefault(); opts[opts.length - 1].focus(); }
+    else if (event.key === "Tab") { closeCoderMenu(); }
+  });
+
   // ---- Threads ----
   function open(id, from) {
     const el = document.getElementById(id);
     if (!el || !el.classList.contains("detail")) return;
     closeMenu(true);
+    closeCoderMenu(true);
     tooltip.hide();
     opener = from || null;
     opened = el;
@@ -2487,9 +3102,36 @@ button.live:where(:active, .is-pressed) {
     const a = event.target.closest("a");
     if (!a) return;
     const href = a.getAttribute("href") || "";
+    if (href === "#archive") {
+      event.preventDefault();
+      const repo = current();
+      if (!repo) return;
+      archiveOpener = a;
+      if ($("archive").innerHTML) {
+        archiveOpen = true;
+        closeCoderMenu(true);
+        syncArchiveView();
+        drawTop(repo);
+        scrollTo(0, 0);
+      } else if (can("refresh")) {
+        archivePendingRepo = repo.repo;
+        if (!hasAction("refresh")) ask("refresh", {});
+      }
+      return;
+    }
+    if (href === "#board") {
+      event.preventDefault();
+      archiveOpen = false;
+      archivePendingRepo = "";
+      syncArchiveView();
+      drawTop(current());
+      if (archiveOpener && archiveOpener.isConnected) archiveOpener.focus({ preventScroll: true });
+      archiveOpener = null;
+      return;
+    }
     if (href.startsWith("#")) {
       event.preventDefault();
-      if (a.matches(".item a.t")) open(href.slice(1), a);
+      if (a.matches(".item a.t, #archive a.t")) open(href.slice(1), a);
       else if (a.matches(".shade,.close")) close();
     } else if (/^https:\/\//.test(href)) {
       a.target = "_blank";
@@ -2511,8 +3153,28 @@ button.live:where(:active, .is-pressed) {
       if (cur) cur.focus({ preventScroll: true });
       return;
     }
+    const activeCoderBtn = document.activeElement && document.activeElement.closest && document.activeElement.closest("button.cbtn[data-coder-run]");
+    if (event.key === "ArrowDown" && activeCoderBtn) {
+      event.preventDefault();
+      const run = activeCoderBtn.dataset.coderRun;
+      coderMenuRun === run
+        ? ($("coder-menu").querySelector('[aria-selected="true"]') || $("coder-menu").querySelector(".copt"))?.focus()
+        : openCoderMenu(run, activeCoderBtn, true);
+      return;
+    }
+    if (coderMenuRun && (event.key === "ArrowDown" || event.key === "ArrowUp") && !$("coder-menu").contains(document.activeElement)) {
+      event.preventDefault();
+      const cur = $("coder-menu").querySelector('[aria-selected="true"]') || $("coder-menu").querySelector(".copt");
+      if (cur) cur.focus({ preventScroll: true });
+      return;
+    }
     if (event.key === "Escape") {
-      if (menuOpen) {
+      if (coderMenuRun) {
+        event.preventDefault();
+        const run = coderMenuRun;
+        closeCoderMenu();
+        coderTrigger(run)?.focus({ preventScroll: true });
+      } else if (menuOpen) {
         event.preventDefault();
         closeMenu();
         const btn = $("repo-btn");
@@ -2520,6 +3182,14 @@ button.live:where(:active, .is-pressed) {
       } else if (opened) {
         event.preventDefault();
         close();
+      } else if (archiveOpen) {
+        event.preventDefault();
+        archiveOpen = false;
+        archivePendingRepo = "";
+        syncArchiveView();
+        drawTop(current());
+        if (archiveOpener && archiveOpener.isConnected) archiveOpener.focus({ preventScroll: true });
+        archiveOpener = null;
       } else if (!$("toast").hidden) {
         showToast("");
       }
@@ -2527,8 +3197,12 @@ button.live:where(:active, .is-pressed) {
   });
   addEventListener("resize", () => {
     if (menuOpen) closeMenu(true);
+    if (coderMenuRun) closeCoderMenu(true);
     kickBeams();
   }, { passive: true });
+  addEventListener("scroll", (event) => {
+    if (coderMenuRun && !$("coder-menu").contains(event.target)) closeCoderMenu(true);
+  }, { capture: true, passive: true });
 
   // The section index of a long thread, as on the web board.
   function index(d) {
@@ -2603,18 +3277,19 @@ button.live:where(:active, .is-pressed) {
     const at = (state && Number(state.at)) || 0;
     if (Date.now() / 1000 - at > STALE) ask("refresh", {});
   }
-  function checkLocalStatus() {
-    if (!can("status") || document.visibilityState !== "visible" || !repos().length) return;
+  function checkLocalStatus(includeEmpty = false) {
+    if (!can("status") || document.visibilityState !== "visible") return;
+    if (!includeEmpty && !repos().length) return;
     ask("status", {});
   }
   setInterval(refreshIfOld, EVERY);
-  setInterval(checkLocalStatus, STATUS_EVERY);
+  setInterval(() => checkLocalStatus(false), STATUS_EVERY);
   document.addEventListener("visibilitychange", () => {
     refreshIfOld();
-    checkLocalStatus();
+    checkLocalStatus(true);
     kickBeams();
   });
-  addEventListener("focus", () => { refreshIfOld(); checkLocalStatus(); });
+  addEventListener("focus", () => { refreshIfOld(); checkLocalStatus(true); });
 
   addEventListener("message", (event) => {
     let message = event.data;
@@ -2627,11 +3302,13 @@ button.live:where(:active, .is-pressed) {
       chat = message.chat !== false;
       canOpenSession = typeof message.can_open_session === "boolean" ? message.can_open_session : chat;
       state = message.state && typeof message.state === "object" ? message.state : null;
-      const kept = message.ui_state && typeof message.ui_state === "object" ? message.ui_state.repo : "";
-      if (typeof kept === "string") chosen = kept;
+      const ui = message.ui_state && typeof message.ui_state === "object" ? message.ui_state : null;
+      if (ui && typeof ui.repo === "string") chosen = ui.repo;
+      if (ui && ui.coders) restoreCoderOverrides(ui.coders);
       if (message.context) syncWorkspaceContext(message.context);
       render();
       refreshIfOld();
+      if (!hasAction("refresh")) checkLocalStatus(true);
     } else if (message.type === "state") {
       state = message.state && typeof message.state === "object" ? message.state : null;
       applyPendingWorkspaceRepo();
