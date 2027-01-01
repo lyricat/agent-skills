@@ -996,7 +996,7 @@ def render_parts(cfg, name, items):
         "yours": yours,
         "drawn": f"{today:%b} {today.day}, {today:%H:%M}",
         "drawn_full": f"{today:%Y-%m-%d %H:%M}",
-        "line": render_line(items, by, now, "#archive" if has_archive else ""),
+        "line": render_line(items, by, now, "#/done" if has_archive else ""),
         "details": [
             {"id": it["id"], "folder": it["folder"], "html": render_detail(it, now, owners)}
             for it in items],

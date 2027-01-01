@@ -278,6 +278,34 @@ h1 {
   }
 }
 
+.done-top .back-btn {
+  margin-left: -6px;
+}
+.done-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.done-title > #done-repo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.done-title > .done-sep {
+  flex: none;
+  color: var(--placeholder);
+  font-weight: 400;
+}
+
+@keyframes route-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.route-page.entering {
+  animation: route-in 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+
 .ibtn {
   appearance: none;
   display: inline-flex;
@@ -1687,19 +1715,30 @@ button.live:where(:active, .is-pressed) {
   }
   .spin { animation-duration: 1.6s; }
   .pdot { animation: none; }
+  .route-page.entering { animation: none; }
 }
 </style>
 </head>
 <body>
 <div class=sheet>
+<div id=board-page class=route-page>
 <header class=top>
 <h1 class=rwrap id=title><span id=name>Factory</span></h1>
 <span class=sum id=sum hidden></span>
 <span class=drawn id=drawn></span>
 </header>
 <main class=line id=line></main>
-<main class=archive id=archive hidden></main>
 <div class=state-box id=idle role=status></div>
+</div>
+<div id=done-page class=route-page hidden>
+<header class="top done-top">
+<a class="ibtn back-btn" id=done-back href="#/" aria-label="Back to the board" title="Back to the board"></a>
+<h1 class=done-title><span id=done-repo>Factory</span><span class=done-sep aria-hidden=true>·</span><span>Done</span></h1>
+<span class=sum id=done-sum hidden></span>
+<span class=drawn id=done-drawn></span>
+</header>
+<main class=archive id=archive></main>
+</div>
 </div>
 <div class=rmenu id=repo-menu role=listbox aria-label="Repositories" hidden></div>
 <div class="rmenu cmenu" id=coder-menu role=listbox aria-label="Coder" hidden></div>
@@ -1720,6 +1759,8 @@ button.live:where(:active, .is-pressed) {
   const ICON_GH = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M6.25 3.25H3.75A1.25 1.25 0 0 0 2.5 4.5v7.75c0 .69.56 1.25 1.25 1.25h7.75c.69 0 1.25-.56 1.25-1.25V9.75"/><path d="M9.5 2.5h4v4M13.25 2.75 7.5 8.5"/></svg>';
   const ICON_CARET = '<svg class=caret viewBox="0 0 12 12" aria-hidden=true><path d="M2.75 4.5 6 7.75 9.25 4.5"/></svg>';
   const ICON_CHECK = '<svg class=cchk viewBox="0 0 12 12" aria-hidden=true><path d="M2.4 6.3 4.9 8.7 9.6 3.5"/></svg>';
+  const ICON_BACK = '<svg viewBox="0 0 16 16" aria-hidden=true><path d="M10 3.5 5.5 8 10 12.5"/></svg>';
+  $("done-back").innerHTML = ICON_BACK;
 
   // One device pixel for every hairline.
   function hair() {
@@ -1955,9 +1996,12 @@ button.live:where(:active, .is-pressed) {
   let autoRefreshTimer = 0;
   let opened = null;        // the open thread
   let opener = null;        // the entry that opened it
-  let archiveOpen = false;  // true while viewing the full month-grouped Done archive
-  let archivePendingRepo = ""; // repo waiting on refresh before opening its Done archive
-  let archiveOpener = null; // the "All N done" link that opened the archive
+  let route = location.hash === "#/done" ? "done" : "board"; // active internal route: "board" | "done"
+  let routeDepth = 0;       // pushed history depth within this Canvas session
+  let backFallbackTimer = 0;
+  let boardScrollY = 0;
+  let archivePendingRepo = ""; // repo waiting on refresh before navigating to #/done
+  let archiveOpener = null; // the "All N done" link that opened #/done
   let liveSessions = {};    // opaque session -> "running" | "waiting" | "done" | "error" | "idle"
   let prevLiveSessions = {};
   let sessionsAnswered = false;
@@ -2116,11 +2160,133 @@ button.live:where(:active, .is-pressed) {
     return base.endsWith(".md") ? base.slice(0, -3) : (id || base);
   }
 
-  function syncArchiveView() {
+  const isTopFrame = (() => {
+    try { return window.self === window.top && location.origin !== "null" && location.protocol !== "about:"; }
+    catch (error) { return false; }
+  })();
+
+  function writeRouteHistory(mode, nextRoute, repoName) {
+    const stateObj = { route: nextRoute, repo: repoName || "", depth: routeDepth };
+    const hash = nextRoute === "done" ? "#/done" : "#/";
+    const fn = mode === "push" ? "pushState" : "replaceState";
+    if (isTopFrame) {
+      try {
+        history[fn](stateObj, "", hash);
+        return;
+      } catch (error) { /* fall through */ }
+    }
+    try { history[fn](stateObj, ""); } catch (error) { /* history unavailable */ }
+  }
+
+  function animateRouteIn(el) {
+    el.classList.remove("entering");
+    void el.offsetWidth;
+    el.classList.add("entering");
+    el.addEventListener("animationend", () => el.classList.remove("entering"), { once: true });
+  }
+
+  function drawDoneHeader(repo) {
+    $("done-repo").textContent = repo ? repo.name : "Factory";
+    const doneSum = $("done-sum");
+    if (repo && !repo.problem) {
+      const doneCount = countsOf(repo)[2];
+      const tip = `${doneCount} done`;
+      doneSum.innerHTML = `<span class="n ${doneCount ? "done" : "zero"}">${doneCount}</span>`;
+      doneSum.setAttribute("title", tip);
+      doneSum.setAttribute("aria-label", tip);
+      doneSum.hidden = false;
+    } else {
+      doneSum.hidden = true;
+      doneSum.innerHTML = "";
+    }
+    const parts = [];
+    if (repo && repo.drawn) {
+      const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
+      const cls = repo.note ? "stamp stale" : "stamp";
+      parts.push(`<time class="${cls}" title="${esc(tip)}">${esc(repo.drawn)}</time>`);
+    }
+    $("done-drawn").innerHTML = parts.join("");
+  }
+
+  function syncRouteView(animate = false) {
     const hasArch = Boolean($("archive").innerHTML);
-    if (archiveOpen && !hasArch) archiveOpen = false;
-    $("line").hidden = archiveOpen;
-    $("archive").hidden = !archiveOpen;
+    if (route === "done" && !hasArch) route = "board";
+    const onDone = route === "done";
+    $("board-page").hidden = onDone;
+    $("done-page").hidden = !onDone;
+    if (onDone) drawDoneHeader(current());
+    if (animate) animateRouteIn(onDone ? $("done-page") : $("board-page"));
+  }
+
+  function navigateToDone(fromEl) {
+    const repo = current();
+    if (!repo || repo.problem) return;
+    archiveOpener = fromEl || null;
+    if (!$("archive").innerHTML) {
+      if (can("refresh")) {
+        archivePendingRepo = repo.repo;
+        if (!hasAction("refresh")) ask("refresh", {});
+      }
+      return;
+    }
+    if (route === "done") return;
+    closeMenu(true);
+    closeCoderMenu(true);
+    tooltip.hide();
+    boardScrollY = scrollY;
+    route = "done";
+    routeDepth += 1;
+    writeRouteHistory("push", "done", repo.repo);
+    syncRouteView(true);
+    scrollTo(0, 0);
+  }
+
+  function applyRoute(nextRoute, repoFromState = "", animate = false, restoreFocus = false) {
+    clearTimeout(backFallbackTimer);
+    backFallbackTimer = 0;
+    if (repoFromState && repoFromState !== chosen && repos().some((r) => r.repo === repoFromState)) {
+      chosen = repoFromState;
+      saveUIState();
+      render();
+    }
+    if (nextRoute === route) return;
+    closeMenu(true);
+    closeCoderMenu(true);
+    tooltip.hide();
+    if (nextRoute === "done") boardScrollY = scrollY;
+    route = nextRoute;
+    syncRouteView(animate);
+    if (route === "done") {
+      scrollTo(0, 0);
+    } else {
+      scrollTo(0, boardScrollY);
+      if (restoreFocus && archiveOpener && archiveOpener.isConnected) {
+        archiveOpener.focus({ preventScroll: true });
+      }
+      archiveOpener = null;
+      kickBeams();
+    }
+  }
+
+  function leaveDoneRoute(restoreFocus = false) {
+    if (route !== "done") return;
+    archivePendingRepo = "";
+    if (isTopFrame && routeDepth > 0) {
+      const targetDepth = routeDepth - 1;
+      clearTimeout(backFallbackTimer);
+      backFallbackTimer = setTimeout(() => {
+        if (route === "done") {
+          routeDepth = targetDepth;
+          applyRoute("board", "", true, restoreFocus);
+          writeRouteHistory("replace", "board", current()?.repo || chosen);
+        }
+      }, 80);
+      history.back();
+      return;
+    }
+    routeDepth = 0;
+    applyRoute("board", "", true, restoreFocus);
+    writeRouteHistory("replace", "board", current()?.repo || chosen);
   }
 
   function decorateArchiveLinks(repo) {
@@ -2505,17 +2671,17 @@ button.live:where(:active, .is-pressed) {
         unpackAny(repo.archive_z).then((archHtml) => {
           if (drawn !== key) return;
           $("archive").innerHTML = typeof archHtml === "string" ? archHtml : "";
+          decorateArchiveLinks(current());
           if (archivePendingRepo && repo.repo === archivePendingRepo && $("archive").innerHTML) {
             archivePendingRepo = "";
-            archiveOpen = true;
+            navigateToDone(archiveOpener);
+          } else {
+            syncRouteView(false);
           }
-          syncArchiveView();
-          drawTop(current());
-          decorateArchiveLinks(current());
         }, () => {});
       } else if (archivePendingRepo && repo && repo.repo === archivePendingRepo && $("archive").innerHTML) {
         archivePendingRepo = "";
-        archiveOpen = true;
+        navigateToDone(archiveOpener);
       }
       const plain = repo && !repo.problem && Array.isArray(repo.details) ? repo.details : [];
       $("details").innerHTML = plain.map((d) => d.html).join("");
@@ -2527,7 +2693,7 @@ button.live:where(:active, .is-pressed) {
         }, () => { if (drawn === key) showToast("This web view cannot unpack threads; open items on GitHub."); });
       }
     }
-    syncArchiveView();
+    syncRouteView(false);
     drawTop(repo);
     syncWatch();
     drawIdle(repo);
@@ -2565,9 +2731,6 @@ button.live:where(:active, .is-pressed) {
 
   function drawTop(repo) {
     const parts = [];
-    if (archiveOpen && repo && !repo.problem) {
-      parts.push(`<a class=back href="#board">Back to the board</a>`);
-    }
     if (repo && repo.drawn) {
       const tip = repo.note ? repo.note + " (" + (repo.drawn_full || repo.drawn) + ")" : "Updated " + (repo.drawn_full || repo.drawn);
       const cls = repo.note ? "stamp stale" : "stamp";
@@ -2607,7 +2770,7 @@ button.live:where(:active, .is-pressed) {
       return;
     }
     for (const a of document.querySelectorAll("#line .more a")) {
-      a.setAttribute("href", "#archive");
+      a.setAttribute("href", "#/done");
       a.removeAttribute("target");
       a.removeAttribute("rel");
     }
@@ -2916,9 +3079,11 @@ button.live:where(:active, .is-pressed) {
       if (trigger) trigger.focus({ preventScroll: true });
       if (next && next !== chosen) {
         chosen = next;
-        archiveOpen = false;
+        route = "board";
         archivePendingRepo = "";
         archiveOpener = null;
+        boardScrollY = 0;
+        writeRouteHistory("replace", "board", chosen);
         closeCoderMenu(true);
         saveUIState();
         render();
@@ -3102,31 +3267,14 @@ button.live:where(:active, .is-pressed) {
     const a = event.target.closest("a");
     if (!a) return;
     const href = a.getAttribute("href") || "";
-    if (href === "#archive") {
+    if (href === "#/done" || href === "#archive") {
       event.preventDefault();
-      const repo = current();
-      if (!repo) return;
-      archiveOpener = a;
-      if ($("archive").innerHTML) {
-        archiveOpen = true;
-        closeCoderMenu(true);
-        syncArchiveView();
-        drawTop(repo);
-        scrollTo(0, 0);
-      } else if (can("refresh")) {
-        archivePendingRepo = repo.repo;
-        if (!hasAction("refresh")) ask("refresh", {});
-      }
+      navigateToDone(a);
       return;
     }
-    if (href === "#board") {
+    if (href === "#/" || href === "#board") {
       event.preventDefault();
-      archiveOpen = false;
-      archivePendingRepo = "";
-      syncArchiveView();
-      drawTop(current());
-      if (archiveOpener && archiveOpener.isConnected) archiveOpener.focus({ preventScroll: true });
-      archiveOpener = null;
+      leaveDoneRoute(event.detail === 0);
       return;
     }
     if (href.startsWith("#")) {
@@ -3138,6 +3286,24 @@ button.live:where(:active, .is-pressed) {
       a.rel = "noopener";
     } else {
       event.preventDefault();
+    }
+  });
+
+  addEventListener("popstate", (event) => {
+    const st = event.state && typeof event.state === "object" ? event.state : null;
+    const nextRoute = st && (st.route === "done" || st.route === "board")
+      ? st.route
+      : (location.hash === "#/done" ? "done" : "board");
+    routeDepth = st && typeof st.depth === "number" ? Math.max(0, st.depth) : (nextRoute === "done" ? 1 : 0);
+    if (opened) close();
+    applyRoute(nextRoute, (st && typeof st.repo === "string") ? st.repo : "", true, false);
+  });
+
+  addEventListener("hashchange", () => {
+    const nextRoute = location.hash === "#/done" ? "done" : "board";
+    if (nextRoute !== route) {
+      if (opened) close();
+      applyRoute(nextRoute, "", true, false);
     }
   });
 
@@ -3182,14 +3348,9 @@ button.live:where(:active, .is-pressed) {
       } else if (opened) {
         event.preventDefault();
         close();
-      } else if (archiveOpen) {
+      } else if (route === "done") {
         event.preventDefault();
-        archiveOpen = false;
-        archivePendingRepo = "";
-        syncArchiveView();
-        drawTop(current());
-        if (archiveOpener && archiveOpener.isConnected) archiveOpener.focus({ preventScroll: true });
-        archiveOpener = null;
+        leaveDoneRoute(true);
       } else if (!$("toast").hidden) {
         showToast("");
       }
@@ -3337,6 +3498,7 @@ button.live:where(:active, .is-pressed) {
     }
   });
 
+  writeRouteHistory("replace", route, chosen);
   render();
   post({ type: "ready" });
 })();
